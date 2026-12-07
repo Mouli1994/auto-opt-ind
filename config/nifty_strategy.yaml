@@ -1,0 +1,58 @@
+underlying:
+  symbol: "NIFTY"
+  instrument_key: "NSE_INDEX|Nifty 50"
+  exchange: "NFO"
+  lot_size: 75
+  strike_step: 50
+
+session:
+  timezone: "Asia/Kolkata"
+  entry_start: "09:20"
+  entry_end: "14:45"
+  square_off_time: "15:15"
+  intraday_only: true
+  enforce_market_hours: true
+
+liquidity:
+  min_dte: 0
+  max_dte: 7
+  min_oi: 100000
+  min_volume: 1000
+  max_bid_ask_spread_pct: 3.0
+  min_option_ltp: 5.0
+  max_option_ltp: 500.0
+
+signals:
+  pcr_bullish_min: 1.15
+  pcr_bearish_max: 0.85
+  bullish_strategy: "bull_call_spread"   # Options: bull_call_spread, long_ce, none
+  bearish_strategy: "bear_put_spread"    # Options: bear_put_spread, long_pe, none
+  neutral_strategy: "iron_condor"        # Options: iron_condor, short_strangle, none
+  min_atm_iv: 8.0
+  max_atm_iv: 35.0
+  long_delta_target: 0.40
+  long_delta_min: 0.25
+  long_delta_max: 0.55
+  short_delta_target: 0.20
+  short_delta_min: 0.12
+  short_delta_max: 0.30
+  wing_width_points: 150
+
+risk:
+  initial_capital: 500000.0
+  lots_per_trade: 1
+  max_open_strategies: 1
+  max_trades_per_day: 3
+  max_daily_loss: 10000.0
+  stop_loss_pct: 30.0
+  target_profit_pct: 50.0
+  trailing_stop_pct: 15.0
+  slippage_bps: 10.0
+  brokerage_per_order: 20.0
+  stt_sell_pct: 0.10
+  exchange_txn_pct: 0.03503
+
+gate:
+  mode: "passthrough"   # Options: passthrough, laya
+  model_id: "convaiinnovations/laya"
+  min_confidence: 0.75

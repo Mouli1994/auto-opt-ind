@@ -1,0 +1,34 @@
+[build-system]
+requires = ["setuptools>=61.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "auto-opt-ind"
+version = "0.1.0"
+description = "Autonomous quantitative NIFTY options paper-trading engine for Upstox with an optional Laya qualitative signal gate."
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = [
+    "requests>=2.31.0",
+    "PyYAML>=6.0.1",
+    "python-dotenv>=1.0.0",
+    "upstox-python-sdk>=2.9.0",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.0.0",
+]
+laya = [
+    "laya",
+]
+
+[project.scripts]
+auto-opt-ind = "auto_opt_ind.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]
