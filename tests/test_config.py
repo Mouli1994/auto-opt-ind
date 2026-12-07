@@ -1,4 +1,4 @@
-"""Tests for YAML configuration loading and environment settings."""
+"""Tests for  YAML configuration loading and environment settings."""
 
 from pathlib import Path
 
