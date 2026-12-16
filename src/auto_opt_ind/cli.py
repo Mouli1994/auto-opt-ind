@@ -192,21 +192,100 @@ def _cmd_check_chain(args: argparse.Namespace) -> int:
     return 0
 
 
+def _update_env_var(env_path: Path, key: str, value: str) -> None:
+    """Insert or update KEY=VALUE in a .env file while preserving other lines."""
+    lines: list[str] = []
+    if env_path.exists():
+        lines = env_path.read_text(encoding="utf-8").splitlines()
+
+    prefix = f"{key}="
+    updated = False
+    new_lines: list[str] = []
+    for line in lines:
+        if line.startswith(prefix):
+            new_lines.append(f"{key}={value}")
+            updated = True
+        else:
+            new_lines.append(line)
+    if not updated:
+        new_lines.append(f"{key}={value}")
+
+    env_path.write_text("\n".join(new_lines) + "\n", encoding="utf-8")
+
+
+def _wait_for_oauth_code(redirect_uri: str, timeout_seconds: int = 180) -> str:
+    """Start a one-shot local HTTP server to capture Upstox's OAuth ?code= callback."""
+    from http.server import BaseHTTPRequestHandler, HTTPServer
+    from urllib.parse import parse_qs, urlparse
+
+    parsed = urlparse(redirect_uri)
+    host = parsed.hostname or "127.0.0.1"
+    port = parsed.port or 8000
+    captured: dict[str, str] = {}
+
+    class _CallbackHandler(BaseHTTPRequestHandler):
+        def do_GET(self) -> None:  # noqa: N802
+            qs = parse_qs(urlparse(self.path).query)
+            code_vals = qs.get("code")
+            if code_vals:
+                captured["code"] = code_vals[0]
+                body = b"Upstox login successful! You can close this tab."
+                self.send_response(200)
+            else:
+                body = b"Missing ?code= parameter in callback."
+                self.send_response(400)
+            self.send_header("Content-Type", "text/plain; charset=utf-8")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def log_message(self, format: str, *args: object) -> None:  # noqa: A002
+            return
+
+    server = HTTPServer((host, port), _CallbackHandler)
+    server.timeout = timeout_seconds
+    try:
+        server.handle_request()
+    finally:
+        server.server_close()
+
+    if "code" not in captured:
+        raise SystemExit(f"Timed out or did not receive ?code= on {redirect_uri}.")
+    return captured["code"]
+
+
 def _cmd_auth(args: argparse.Namespace) -> int:
     env = load_env_settings()
     if not env.upstox_api_key:
         raise SystemExit("Set UPSTOX_API_KEY in .env first.")
-    if args.code:
+
+    code = args.code
+    if args.listen:
+        import webbrowser
+
+        url = build_login_url(api_key=env.upstox_api_key, redirect_uri=env.upstox_redirect_uri)
+        print("Opening browser for Upstox login (waiting for callback)...")
+        print(url)
+        webbrowser.open(url)
+        code = _wait_for_oauth_code(env.upstox_redirect_uri)
+
+    if code:
         if not env.upstox_api_secret:
             raise SystemExit("Set UPSTOX_API_SECRET in .env to exchange an auth code.")
         payload = exchange_code_for_token(
-            code=args.code,
+            code=code,
             api_key=env.upstox_api_key,
             api_secret=env.upstox_api_secret,
             redirect_uri=env.upstox_redirect_uri,
         )
-        print("Access Token Response:")
-        print(payload)
+        token = payload.get("access_token")
+        if token:
+            env_path = Path(args.env_file)
+            _update_env_var(env_path, "UPSTOX_ACCESS_TOKEN", str(token))
+            print(f"Updated UPSTOX_ACCESS_TOKEN in {env_path}.")
+        else:
+            print("Access Token Response:")
+            print(payload)
         return 0
 
     url = build_login_url(api_key=env.upstox_api_key, redirect_uri=env.upstox_redirect_uri)
@@ -248,6 +327,12 @@ def build_parser() -> argparse.ArgumentParser:
 
     auth_p = subparsers.add_parser("auth", help="Generate Upstox OAuth login URL or exchange code.")
     auth_p.add_argument("--code", default=None, help="Authorization code from redirect callback.")
+    auth_p.add_argument(
+        "--listen",
+        action="store_true",
+        help="Start local callback server, capture ?code= automatically, and save token to .env.",
+    )
+    auth_p.add_argument("--env-file", default=".env", help="Path to .env file to update.")
     auth_p.set_defaults(func=_cmd_auth)
 
     return parser

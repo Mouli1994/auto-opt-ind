@@ -1,7 +1,7 @@
 """End-to-end simulation test for TradingEngine in mock paper-trading mode."""
 
 from dataclasses import replace
-from datetime import datetime
+from datetime import date, datetime
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
@@ -25,11 +25,12 @@ def test_trading_engine_e2e_entry_and_target_exit(tmp_path: Path) -> None:
         provider = MockNiftyDataProvider(
             spot_steps=[24500.0, 24540.0, 24800.0],
             pcr_bias=1.35,
+            expiry_date=date(2026, 12, 10),
             start_time=datetime(2026, 12, 7, 10, 0, tzinfo=IST),
         )
         engine = TradingEngine(config=cfg, data_provider=provider, broker=broker)
 
-        reports = engine.run_loop(cycles=3, interval_seconds=0.0)
+        reports = engine.run_loop(cycles=3, interval_seconds=0.0, expiry_date=date(2026, 12, 10))
         assert len(reports) == 3
         assert reports[0].opened_position is not None
 

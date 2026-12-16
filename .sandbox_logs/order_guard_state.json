@@ -1,0 +1,13 @@
+{
+  "f1652d3249520f220fbce0d4": {
+    "broker_order_id": "SIM-sbx_20261215_f1652d3249",
+    "client_order_id": "sbx_20261215_f1652d3249",
+    "instrument_token": "NSE_EQ|INE002A01018",
+    "order_type": "MARKET",
+    "quantity": 1,
+    "signal_date": "2026-12-15",
+    "status": "DRY_RUN_LOGGED",
+    "transaction_type": "BUY",
+    "updated_at_utc": "2026-12-15T18:19:48.889807+00:00"
+  }
+}
