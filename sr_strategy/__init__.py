@@ -1,0 +1,1 @@
+"""Technicals-only NIFTY 50 options S/R + EMA decision engine."""
