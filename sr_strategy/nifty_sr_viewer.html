@@ -4,20 +4,20 @@
 <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>NIFTY Session S/R Viewer</title>
+    <title>NIFTY 50 S/R Session Viewer</title>
     <style>
         :root {
             --bg: #0b0f17;
             --panel: #121826;
-            --panel-2: #172033;
-            --border: #25324b;
-            --text: #e6edf7;
+            --panel-2: #182133;
+            --border: #263248;
+            --text: #e5ecf7;
             --muted: #8fa1bf;
-            --green: #16a34a;
-            --red: #dc2626;
-            --sup: #22c55e;
-            --res: #f97316;
             --accent: #38bdf8;
+            --green: #22c55e;
+            --red: #ef4444;
+            --amber: #f59e0b;
+            --purple: #a78bfa;
         }
 
         * {
@@ -28,825 +28,730 @@
         body {
             margin: 0;
             padding: 0;
+            width: 100%;
             height: 100%;
             background: var(--bg);
             color: var(--text);
-            font-family: Inter, system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+            font-family: ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
             overflow: hidden;
         }
 
         .app {
-            display: flex;
-            flex-direction: column;
+            display: grid;
+            grid-template-rows: auto auto 1fr auto;
             height: 100vh;
+            width: 100vw;
         }
 
-        header {
-            display: flex;
-            flex-wrap: wrap;
-            gap: 8px 12px;
-            align-items: center;
-            justify-content: space-between;
-            padding: 8px 12px;
-            background: var(--panel);
-            border-bottom: 1px solid var(--border);
-        }
-
-        .toolbar {
+        .topbar {
             display: flex;
             flex-wrap: wrap;
             gap: 8px;
             align-items: center;
+            padding: 8px 12px;
+            background: var(--panel);
+            border-bottom: 1px solid var(--border);
+            font-size: 12px;
+        }
+
+        .group {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            background: var(--panel-2);
+            border: 1px solid var(--border);
+            border-radius: 6px;
+            padding: 4px 8px;
         }
 
         select,
         button,
-        label.pill {
-            background: var(--panel-2);
+        label.btn {
+            background: #0f1623;
             color: var(--text);
             border: 1px solid var(--border);
-            border-radius: 6px;
-            padding: 5px 9px;
-            font-size: 12.5px;
-        }
-
-        button {
-            cursor: pointer;
-        }
-
-        button:hover {
-            border-color: var(--accent);
-        }
-
-        button.active {
-            background: #1e3a5f;
-            border-color: var(--accent);
-        }
-
-        label.pill {
-            display: inline-flex;
-            align-items: center;
-            gap: 5px;
-            cursor: pointer;
-            user-select: none;
-        }
-
-        .status-bar {
-            display: flex;
-            gap: 14px;
-            align-items: center;
+            border-radius: 5px;
+            padding: 4px 8px;
             font-size: 12px;
+            cursor: pointer;
+        }
+
+        button.active,
+        label.btn.active {
+            border-color: var(--accent);
+            color: var(--accent);
+            background: rgba(56, 189, 248, 0.12);
+        }
+
+        input[type="file"] {
+            display: none;
+        }
+
+        .legend {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 12px;
+            padding: 6px 12px;
+            background: #0e1420;
+            border-bottom: 1px solid var(--border);
+            font-size: 11px;
             color: var(--muted);
         }
 
-        .workspace {
-            display: flex;
-            flex: 1;
-            min-height: 0;
+        .legend span {
+            display: inline-flex;
+            align-items: center;
+            gap: 5px;
         }
 
-        .chart-pane {
+        .swatch {
+            width: 12px;
+            height: 3px;
+            border-radius: 2px;
+            display: inline-block;
+        }
+
+        .workspace {
+            display: grid;
+            grid-template-columns: 1fr 340px;
+            min-height: 0;
             position: relative;
-            flex: 1;
+        }
+
+        .workspace.drawer-closed {
+            grid-template-columns: 1fr 0px;
+        }
+
+        .chart-wrap {
+            position: relative;
             min-width: 0;
-            height: 100%;
+            min-height: 0;
         }
 
         canvas {
             display: block;
             width: 100%;
             height: 100%;
-        }
-
-        .legend {
-            position: absolute;
-            top: 10px;
-            left: 12px;
-            display: flex;
-            flex-wrap: wrap;
-            gap: 10px;
-            padding: 6px 10px;
-            border-radius: 6px;
-            background: rgba(18, 24, 38, 0.88);
-            border: 1px solid var(--border);
-            font-size: 11.5px;
-            color: var(--muted);
-            pointer-events: none;
-        }
-
-        .dot {
-            display: inline-block;
-            width: 8px;
-            height: 8px;
-            border-radius: 50%;
-            margin-right: 4px;
+            touch-action: none;
         }
 
         .drawer {
-            width: 340px;
-            max-width: 45vw;
             background: var(--panel);
             border-left: 1px solid var(--border);
             display: flex;
             flex-direction: column;
             min-height: 0;
+            overflow: hidden;
         }
 
-        .drawer.collapsed {
-            display: none;
-        }
-
-        .drawer-tabs {
-            display: flex;
+        .drawer-header {
+            padding: 8px 10px;
             border-bottom: 1px solid var(--border);
-        }
-
-        .drawer-tabs button {
-            flex: 1;
-            border: 0;
-            border-radius: 0;
-            padding: 9px 8px;
-            background: transparent;
-            color: var(--muted);
-            border-bottom: 2px solid transparent;
-        }
-
-        .drawer-tabs button.active {
-            color: var(--text);
-            background: var(--panel-2);
-            border-bottom-color: var(--accent);
-        }
-
-        .drawer-body {
-            flex: 1;
-            overflow-y: auto;
-            padding: 10px;
             font-size: 12px;
-        }
-
-        .filter-row {
-            display: flex;
-            gap: 6px;
-            margin-bottom: 8px;
-        }
-
-        .filter-row input,
-        .filter-row select {
-            flex: 1;
-            min-width: 0;
-        }
-
-        .card {
-            border: 1px solid var(--border);
-            background: var(--panel-2);
-            border-radius: 6px;
-            padding: 8px;
-            margin-bottom: 8px;
-            cursor: pointer;
-        }
-
-        .card:hover {
-            border-color: var(--accent);
-        }
-
-        .card-top {
+            font-weight: 600;
             display: flex;
             justify-content: space-between;
-            gap: 8px;
-            font-weight: 600;
-            margin-bottom: 4px;
+            align-items: center;
         }
 
-        .tag-ce {
-            color: #4ade80;
-        }
-
-        .tag-pe {
-            color: #f87171;
-        }
-
-        .tag-blocked {
-            color: #fbbf24;
-        }
-
-        .muted {
-            color: var(--muted);
+        .events-list {
+            overflow-y: auto;
+            padding: 8px;
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
             font-size: 11px;
         }
 
-        .session-hdr {
-            font-weight: 600;
-            color: var(--accent);
-            margin: 10px 0 6px;
-            border-bottom: 1px solid var(--border);
-            padding-bottom: 3px;
+        .event-card {
+            background: var(--panel-2);
+            border: 1px solid var(--border);
+            border-radius: 6px;
+            padding: 7px 8px;
+            cursor: pointer;
         }
 
-        #fileInput {
-            display: none;
+        .event-card:hover {
+            border-color: var(--accent);
+        }
+
+        .tag {
+            display: inline-block;
+            padding: 1px 5px;
+            border-radius: 4px;
+            font-weight: 700;
+            font-size: 10px;
+            margin-right: 4px;
+        }
+
+        .tag.CE {
+            background: rgba(34, 197, 94, 0.2);
+            color: var(--green);
+        }
+
+        .tag.PE {
+            background: rgba(239, 68, 68, 0.2);
+            color: var(--red);
+        }
+
+        .tag.BLOCKED {
+            background: rgba(245, 158, 11, 0.2);
+            color: var(--amber);
+        }
+
+        .statusbar {
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: space-between;
+            gap: 10px;
+            padding: 5px 12px;
+            background: var(--panel);
+            border-top: 1px solid var(--border);
+            font-size: 11px;
+            color: var(--muted);
+        }
+
+        .mono {
+            font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
         }
     </style>
 </head>
 
 <body>
     <div class="app">
-        <header>
-            <div class="toolbar">
-                <select id="runSelect" title="Select recorded run">
-                    <option value="">Loading runs...</option>
+        <div class="topbar">
+            <div class="group">
+                <strong>Run</strong>
+                <select id="runSelect">
+                    <option value="sample-session-sr">sample-session-sr</option>
                 </select>
-                <button id="refreshRunsBtn" type="button" title="Refresh runs list">Refresh</button>
-                <button id="loadFilesBtn" type="button">Load .json/.jsonl</button>
+                <label class="btn" for="fileInput">Load .json/.jsonl</label>
                 <input id="fileInput" type="file" accept=".json,.jsonl" multiple />
-
-                <div class="toolbar" id="tfGroup">
-                    <button type="button" data-tf="1m">1M</button>
-                    <button type="button" data-tf="5m" class="active">5M</button>
-                </div>
-
-                <label class="pill"><input type="checkbox" id="show1d" checked /> 1D</label>
-                <label class="pill"><input type="checkbox" id="show1w" checked /> 1W</label>
-                <label class="pill"><input type="checkbox" id="showZones" checked /> Zones</label>
-                <label class="pill"><input type="checkbox" id="showNtr" checked /> No-Trade</label>
-                <label class="pill"><input type="checkbox" id="showEvents" checked /> CE/PE</label>
-                <label class="pill"><input type="checkbox" id="autoY" checked /> Auto Y</label>
-
+            </div>
+            <div class="group">
+                <button id="tf1m" type="button">1m</button>
+                <button id="tf5m" type="button" class="active">5m</button>
+            </div>
+            <div class="group">
+                <button id="toggle1W" type="button" class="active">1W</button>
+                <button id="toggle1D" type="button" class="active">1D</button>
+                <button id="toggleZones" type="button" class="active">Zones</button>
+                <button id="toggleNTR" type="button" class="active">NTR</button>
+            </div>
+            <div class="group">
+                <button id="autoYBtn" type="button" class="active">Auto Y: ON</button>
                 <button id="resetViewBtn" type="button">Reset</button>
-                <button id="toggleDrawerBtn" type="button" class="active">Log Drawer</button>
+                <button id="toggleDrawerBtn" type="button" class="active">Events</button>
             </div>
-            <div class="status-bar">
-                <span id="runMeta">No run loaded</span>
-                <span id="readout">Hover a candle to inspect session S/R</span>
-            </div>
-        </header>
+        </div>
 
-        <div class="workspace">
-            <div class="chart-pane">
-                <div class="legend">
-                    <span><i class="dot" style="background:#22c55e"></i>Support (1D solid / 1W dashed)</span>
-                    <span><i class="dot" style="background:#f97316"></i>Resistance</span>
-                    <span><i class="dot" style="background:#38bdf8"></i>Session No-Trade Range</span>
-                    <span><i class="dot" style="background:#4ade80"></i>CE</span>
-                    <span><i class="dot" style="background:#ef4444"></i>PE</span>
-                </div>
-                <canvas id="chart"></canvas>
-            </div>
+        <div class="legend">
+            <span><i class="swatch" style="background:#38bdf8"></i>1W Segment (session-clipped)</span>
+            <span><i class="swatch" style="background:#a78bfa"></i>1D Segment (session-clipped)</span>
+            <span><i class="swatch" style="background:rgba(245,158,11,0.55);height:10px"></i>No-Trade Range (NTR)</span>
+            <span><i class="swatch" style="background:#22c55e;height:8px;width:8px;border-radius:50%"></i>CE
+                Eligible</span>
+            <span><i class="swatch" style="background:#ef4444;height:8px;width:8px;border-radius:50%"></i>PE
+                Eligible</span>
+            <span><i class="swatch" style="background:#f59e0b;height:8px;width:8px;border-radius:50%"></i>Blocked /
+                Cooldown</span>
+        </div>
 
-            <aside class="drawer" id="drawer">
-                <div class="drawer-tabs">
-                    <button type="button" class="active" data-tab="events">Events & Cooldowns</button>
-                    <button type="button" data-tab="sessions">Sessions & S/R</button>
+        <div class="workspace" id="workspace">
+            <div class="chart-wrap">
+                <canvas id="chartCanvas"></canvas>
+            </div>
+            <aside class="drawer">
+                <div class="drawer-header">
+                    <span>Signals &amp; Cooldowns</span>
+                    <span id="eventCount" class="mono">0</span>
                 </div>
-                <div class="drawer-body" id="drawerBody"></div>
+                <div class="events-list" id="eventsList"></div>
             </aside>
+        </div>
+
+        <div class="statusbar">
+            <div id="hoverInfo" class="mono">Hover a candle to inspect session S/R &amp; RVOL</div>
+            <div id="sessionInfo" class="mono">Session: - | S/R: 0 | Vol/RVOL: -</div>
         </div>
     </div>
 
     <script>
-        const PRICE_AXIS_W = 80;
-        const TIME_AXIS_H = 28;
-
-        const canvas = document.getElementById("chart");
-        const ctx = canvas.getContext("2d");
-        const runSelect = document.getElementById("runSelect");
-        const readout = document.getElementById("readout");
-        const runMeta = document.getElementById("runMeta");
-        const drawer = document.getElementById("drawer");
-        const drawerBody = document.getElementById("drawerBody");
-
-        const state = {
-            runsCache: new Map(),
-            run: null,
-            rawCandles: [],
-            candles: [],
-            timeframe: "5m",
-            sessions: {},
-            events: [],
-            startIdx: 0,
-            endIdx: 0,
-            yMin: null,
-            yMax: null,
-            hoverIdx: -1,
-            hoverX: -1,
-            hoverY: -1,
-            dragMode: null,
-            dragX: 0,
-            dragY: 0,
-            activeTab: "events",
-            eventFilterStatus: "ALL",
-            eventSearch: ""
-        };
-
-        function parseTs(ts) {
-            if (typeof ts === "number") return ts;
-            const n = Date.parse(ts || "");
-            return Number.isFinite(n) ? n : NaN;
-        }
-
-        function normalizeCandle(c) {
-            const ts = c.ts || c.timestamp || "";
-            const t = parseTs(ts);
-            return {
-                ts,
-                t,
-                o: Number(c.o ?? c.open),
-                h: Number(c.h ?? c.high),
-                l: Number(c.l ?? c.low),
-                c: Number(c.c ?? c.close),
-                v: Number(c.v ?? c.volume ?? 0)
+        (() => {
+            const state = {
+                runs: {},
+                currentRunId: null,
+                interval: "5m",
+                show1W: true,
+                show1D: true,
+                showZones: true,
+                showNTR: true,
+                autoY: true,
+                candles1m: [],
+                candles5m: [],
+                sessions: {},
+                events: [],
+                view: { startIdx: 0, count: 140, minPrice: 0, maxPrice: 1 },
+                drag: null,
+                hover: { x: null, y: null, idx: null, activeSession: null },
             };
-        }
 
-        function aggregateCandles(candles, tf) {
-            if (!candles.length) return [];
-            if (tf === "1m") return candles.slice();
-            const bucketMs = 5 * 60 * 1000;
-            const buckets = new Map();
-            for (const c of candles) {
-                if (!Number.isFinite(c.t)) continue;
-                const key = Math.floor(c.t / bucketMs) * bucketMs;
-                let b = buckets.get(key);
-                if (!b) {
-                    b = { ts: new Date(key).toISOString(), t: key, o: c.o, h: c.h, l: c.l, c: c.c, v: c.v };
-                    buckets.set(key, b);
-                } else {
-                    if (c.h > b.h) b.h = c.h;
-                    if (c.l < b.l) b.l = c.l;
-                    b.c = c.c;
-                    b.v += c.v;
+            const canvas = document.getElementById("chartCanvas");
+            const ctx = canvas.getContext("2d");
+            const runSelect = document.getElementById("runSelect");
+            const eventsList = document.getElementById("eventsList");
+            const eventCount = document.getElementById("eventCount");
+            const hoverInfo = document.getElementById("hoverInfo");
+            const sessionInfo = document.getElementById("sessionInfo");
+            const workspace = document.getElementById("workspace");
+
+            const AXIS_W = 72;
+            const AXIS_H = 26;
+            const VOL_H = 88;
+
+            function parseTs(v) {
+                const t = Date.parse(v);
+                return Number.isFinite(t) ? t : 0;
+            }
+
+            function dayKey(v) {
+                return String(v || "").slice(0, 10);
+            }
+
+            function aggregate5m(bars) {
+                const buckets = new Map();
+                for (const b of bars) {
+                    const d = new Date(parseTs(b.timestamp));
+                    if (!Number.isFinite(d.getTime())) continue;
+                    const min = Math.floor(d.getMinutes() / 5) * 5;
+                    d.setMinutes(min, 0, 0);
+                    const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}T${String(d.getHours()).padStart(2, "0")}:${String(min).padStart(2, "0")}:00`;
+                    if (!buckets.has(key)) buckets.set(key, []);
+                    buckets.get(key).push(b);
                 }
+                return [...buckets.entries()].sort((a, b) => a[0].localeCompare(b[0])).map(([ts, grp]) => ({
+                    timestamp: grp[grp.length - 1].timestamp,
+                    bucketTs: ts,
+                    o: Number(grp[0].o),
+                    h: Math.max(...grp.map(x => Number(x.h))),
+                    l: Math.min(...grp.map(x => Number(x.l))),
+                    c: Number(grp[grp.length - 1].c),
+                    v: grp.reduce((s, x) => s + Number(x.v || 0), 0),
+                    rvol: Number(grp[grp.length - 1].rvol ?? 1.0),
+                }));
             }
-            return Array.from(buckets.values()).sort((a, b) => a.t - b.t);
-        }
 
-        function normalizeSessions(data) {
-            if (data.sessions && Object.keys(data.sessions).length > 0) {
-                return data.sessions;
+            function activeCandles() {
+                return state.interval === "1m" && state.candles1m.length ? state.candles1m : state.candles5m;
             }
-            const map = {};
-            for (const lvl of (data.sr_levels || [])) {
-                const day = lvl.session_date || (lvl.drawn_from || "").slice(0, 10) || "legacy";
-                if (!map[day]) {
-                    map[day] = {
-                        session_date: day,
-                        drawn_from: lvl.drawn_from || "",
-                        drawn_to: lvl.drawn_to || "",
-                        sr_levels: [],
-                        no_trade_range: null
-                    };
+
+            function resizeCanvas() {
+                const rect = canvas.parentElement.getBoundingClientRect();
+                const dpr = window.devicePixelRatio || 1;
+                canvas.width = Math.max(1, Math.floor(rect.width * dpr));
+                canvas.height = Math.max(1, Math.floor(rect.height * dpr));
+                ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+                draw();
+            }
+
+            function computeAutoY(bars) {
+                const s = Math.max(0, Math.floor(state.view.startIdx));
+                const e = Math.min(bars.length, Math.ceil(state.view.startIdx + state.view.count));
+                if (s >= e) return;
+                let lo = Infinity, hi = -Infinity;
+                for (let i = s; i < e; i++) {
+                    lo = Math.min(lo, Number(bars[i].l));
+                    hi = Math.max(hi, Number(bars[i].h));
                 }
-                map[day].sr_levels.push(lvl);
+                const pad = Math.max(10, (hi - lo) * 0.08);
+                state.view.minPrice = lo - pad;
+                state.view.maxPrice = hi + pad;
             }
-            return map;
-        }
 
-        function setTimeframe(tf) {
-            state.timeframe = tf;
-            document.querySelectorAll("#tfGroup button").forEach(btn => {
-                btn.classList.toggle("active", btn.dataset.tf === tf);
-            });
-            state.candles = aggregateCandles(state.rawCandles, tf);
-            resetView();
-        }
-
-        function resetView() {
-            const total = state.candles.length;
-            state.startIdx = Math.max(0, total - 240);
-            state.endIdx = total;
-            document.getElementById("autoY").checked = true;
-            computeYBounds();
-            draw();
-        }
-
-        function computeYBounds() {
-            const slice = state.candles.slice(state.startIdx, state.endIdx);
-            if (!slice.length) { state.yMin = 0; state.yMax = 1; return; }
-            let minP = Infinity, maxP = -Infinity;
-            for (const c of slice) {
-                if (c.l < minP) minP = c.l;
-                if (c.h > maxP) maxP = c.h;
+            function xForIndex(idx, plotW) {
+                const span = Math.max(1, state.view.count);
+                return ((idx - state.view.startIdx) / span) * plotW;
             }
-            const pad = Math.max(10, (maxP - minP) * 0.08);
-            state.yMin = minP - pad;
-            state.yMax = maxP + pad;
-        }
 
-        function renderRun(data) {
-            state.run = data;
-            state.rawCandles = (data.candles || []).map(normalizeCandle).filter(c => Number.isFinite(c.t));
-            state.sessions = normalizeSessions(data);
-            state.events = (data.events || []).map(e => ({
-                ...e,
-                t: parseTs(e.ts),
-                session_date: e.session_date || (e.ts || "").slice(0, 10)
-            }));
-            const sessCount = Object.keys(state.sessions).length;
-            runMeta.textContent = `${data.run_id || "run"} | ${sessCount} sessions | ${state.events.length} events`;
-            state.candles = aggregateCandles(state.rawCandles, state.timeframe);
-            resetView();
-            renderDrawer();
-        }
-        window.renderRun = renderRun;
-
-        function focusTimestamp(targetTs) {
-            if (!Number.isFinite(targetTs) || !state.candles.length) return;
-            let bestIdx = 0;
-            let bestDiff = Infinity;
-            for (let i = 0; i < state.candles.length; i++) {
-                const diff = Math.abs(state.candles[i].t - targetTs);
-                if (diff < bestDiff) { bestDiff = diff; bestIdx = i; }
+            function indexForX(x, plotW) {
+                const span = Math.max(1, state.view.count);
+                return state.view.startIdx + (x / Math.max(1, plotW)) * span;
             }
-            const span = Math.max(40, state.endIdx - state.startIdx || 180);
-            state.startIdx = Math.max(0, bestIdx - Math.floor(span / 2));
-            state.endIdx = Math.min(state.candles.length, state.startIdx + span);
-            if (document.getElementById("autoY").checked) computeYBounds();
-            draw();
-        }
 
-        function renderDrawer() {
-            if (state.activeTab === "events") {
-                const statuses = ["ALL", ...Array.from(new Set(state.events.map(e => e.status || "UNKNOWN")))];
-                const filtered = state.events.filter(ev => {
-                    if (state.eventFilterStatus !== "ALL" && (ev.status || "UNKNOWN") !== state.eventFilterStatus) return false;
-                    if (state.eventSearch) {
-                        const hay = `${ev.ts} ${ev.direction} ${ev.src} ${ev.status} ${(ev.reasons || []).join(" ")}`.toLowerCase();
-                        if (!hay.includes(state.eventSearch.toLowerCase())) return false;
+            function yForPrice(price, plotH) {
+                const { minPrice, maxPrice } = state.view;
+                if (maxPrice <= minPrice) return plotH * 0.5;
+                return plotH - ((price - minPrice) / (maxPrice - minPrice)) * plotH;
+            }
+
+            function priceForY(y, plotH) {
+                const { minPrice, maxPrice } = state.view;
+                return minPrice + ((plotH - y) / Math.max(1, plotH)) * (maxPrice - minPrice);
+            }
+
+            function findSessionSpan(bars, sess) {
+                const dKey = sess.session_date;
+                const fromMs = parseTs(sess.drawn_from || `${dKey}T09:15:00+05:30`);
+                const toMs = parseTs(sess.drawn_to || `${dKey}T15:30:00+05:30`);
+                let i0 = -1, i1 = -1;
+                for (let i = 0; i < bars.length; i++) {
+                    const t = parseTs(bars[i].timestamp);
+                    if (dayKey(bars[i].timestamp) === dKey || (t >= fromMs && t <= toMs)) {
+                        if (i0 === -1) i0 = i;
+                        i1 = i;
                     }
-                    return true;
-                });
-
-                drawerBody.innerHTML = `
-          <div class="filter-row">
-            <select id="statusFilter">
-              ${statuses.map(s => `<option value="${s}" ${s === state.eventFilterStatus ? "selected" : ""}>${s}</option>`).join("")}
-            </select>
-            <input id="eventSearch" type="text" placeholder="Search..." value="${state.eventSearch.replace(/"/g, "&quot;")}" />
-          </div>
-          <div class="muted" style="margin-bottom:8px;">Showing ${filtered.length} of ${state.events.length} events</div>
-          ${filtered.slice(0, 300).map(ev => {
-                    const cls = ev.direction === "CE" ? "tag-ce" : "tag-pe";
-                    const blocked = String(ev.status || "").includes("BLOCK") || String(ev.status || "").includes("COOLDOWN");
-                    return `
-              <div class="card" data-ts="${ev.t}">
-                <div class="card-top">
-                  <span class="${cls}">${ev.direction || ""} @ ${Number(ev.spot).toFixed(2)}</span>
-                  <span class="${blocked ? "tag-blocked" : ""}">${ev.status || ""}</span>
-                </div>
-                <div class="muted">${(ev.ts || "").slice(0, 16).replace("T", " ")} · ${ev.src || ""}</div>
-                <div class="muted" style="margin-top:3px;">${(ev.reasons || []).join(" ; ")}</div>
-              </div>
-            `;
-                }).join("")}
-        `;
-
-                document.getElementById("statusFilter").addEventListener("change", e => {
-                    state.eventFilterStatus = e.target.value;
-                    renderDrawer();
-                });
-                document.getElementById("eventSearch").addEventListener("input", e => {
-                    state.eventSearch = e.target.value;
-                    renderDrawer();
-                });
-                drawerBody.querySelectorAll(".card[data-ts]").forEach(card => {
-                    card.addEventListener("click", () => focusTimestamp(Number(card.dataset.ts)));
-                });
-            } else {
-                const keys = Object.keys(state.sessions).sort();
-                drawerBody.innerHTML = keys.length ? keys.map(day => {
-                    const s = state.sessions[day];
-                    const lvls = s.sr_levels || [];
-                    const ntr = s.no_trade_range;
-                    return `
-            <div class="session-hdr">${day} (${lvls.length} S/R)</div>
-            <div class="muted" style="margin-bottom:6px;">
-              Window: ${(s.drawn_from || "").slice(11, 16)} – ${(s.drawn_to || "").slice(11, 16)}
-              ${ntr ? ` · NTR: ${ntr.sup_price}–${ntr.res_price} (${ntr.width_pts} pts)` : ""}
-            </div>
-            ${lvls.map(l => `
-              <div class="card" data-ts="${parseTs(s.drawn_from)}">
-                <div class="card-top">
-                  <span style="color:${l.side === "SUPPORT" ? "#22c55e" : "#f97316"}">${l.tf.toUpperCase()} ${l.side}</span>
-                  <span>${Number(l.price).toFixed(2)}</span>
-                </div>
-                <div class="muted">Zone: ${l.zone_low}–${l.zone_high} · Touches: ${l.touches} · ${l.source_tag || ""}</div>
-              </div>
-            `).join("")}
-          `;
-                }).join("") : `<div class="muted">No session S/R data in this run.</div>`;
-
-                drawerBody.querySelectorAll(".card[data-ts]").forEach(card => {
-                    card.addEventListener("click", () => focusTimestamp(Number(card.dataset.ts)));
-                });
+                }
+                return i0 === -1 ? null : [i0, i1];
             }
-        }
 
-        function timeToX(t, plotW) {
-            if (state.endIdx <= state.startIdx) return 0;
-            const t0 = state.candles[state.startIdx].t;
-            const t1 = state.candles[Math.min(state.candles.length - 1, state.endIdx - 1)].t;
-            if (t1 <= t0) return 0;
-            return ((t - t0) / (t1 - t0)) * plotW;
-        }
+            function draw() {
+                const w = canvas.clientWidth;
+                const h = canvas.clientHeight;
+                if (!w || !h) return;
+                const plotW = Math.max(10, w - AXIS_W);
+                const totalH = Math.max(10, h - AXIS_H);
+                const priceH = Math.max(40, totalH - VOL_H);
 
-        function priceToY(p, plotH) {
-            if (state.yMax <= state.yMin) return 0;
-            return plotH - ((p - state.yMin) / (state.yMax - state.yMin)) * plotH;
-        }
+                const bars = activeCandles();
+                if (state.autoY && bars.length) computeAutoY(bars);
 
-        function draw() {
-            const w = canvas.clientWidth;
-            const h = canvas.clientHeight;
-            if (!w || !h) return;
+                ctx.clearRect(0, 0, w, h);
+                ctx.fillStyle = "#0b0f17";
+                ctx.fillRect(0, 0, w, h);
 
-            const plotW = Math.max(10, w - PRICE_AXIS_W);
-            const plotH = Math.max(10, h - TIME_AXIS_H);
-
-            ctx.clearRect(0, 0, w, h);
-            ctx.fillStyle = "#0b0f17";
-            ctx.fillRect(0, 0, w, h);
-
-            const slice = state.candles.slice(state.startIdx, state.endIdx);
-            if (!slice.length) return;
-
-            if (document.getElementById("autoY").checked) computeYBounds();
-
-            const show1d = document.getElementById("show1d").checked;
-            const show1w = document.getElementById("show1w").checked;
-            const showZones = document.getElementById("showZones").checked;
-            const showNtr = document.getElementById("showNtr").checked;
-            const showEvents = document.getElementById("showEvents").checked;
-
-            ctx.save();
-            ctx.beginPath();
-            ctx.rect(0, 0, plotW, plotH);
-            ctx.clip();
-
-            // Session-clipped S/R segments, zones, and no-trade ranges
-            for (const sess of Object.values(state.sessions)) {
-                const fromT = parseTs(sess.drawn_from);
-                const toT = parseTs(sess.drawn_to);
-                if (!Number.isFinite(fromT) || !Number.isFinite(toT)) continue;
-                const x1 = Math.max(0, timeToX(fromT, plotW));
-                const x2 = Math.min(plotW, timeToX(toT, plotW));
-                if (x2 < 0 || x1 > plotW) continue;
-
-                if (showNtr && sess.no_trade_range) {
-                    const yTop = priceToY(sess.no_trade_range.res_price, plotH);
-                    const yBot = priceToY(sess.no_trade_range.sup_price, plotH);
-                    ctx.fillStyle = "rgba(56, 189, 248, 0.08)";
-                    ctx.fillRect(x1, yTop, Math.max(1, x2 - x1), Math.max(1, yBot - yTop));
+                // Grid lines
+                ctx.strokeStyle = "rgba(148, 163, 184, 0.08)";
+                ctx.lineWidth = 1;
+                for (let r = 0; r <= 6; r++) {
+                    const y = (r / 6) * priceH;
+                    ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(plotW, y); ctx.stroke();
                 }
 
-                for (const lvl of (sess.sr_levels || [])) {
-                    if (lvl.tf === "1d" && !show1d) continue;
-                    if (lvl.tf === "1w" && !show1w) continue;
-                    const segFrom = lvl.drawn_from ? parseTs(lvl.drawn_from) : fromT;
-                    const segTo = lvl.drawn_to ? parseTs(lvl.drawn_to) : toT;
-                    const sx1 = Math.max(0, timeToX(segFrom, plotW));
-                    const sx2 = Math.min(plotW, timeToX(segTo, plotW));
-                    if (sx2 < 0 || sx1 > plotW) continue;
+                // Per-session NTR boxes & clipped S/R segments (NO full-width carry-over)
+                const sessionList = Object.values(state.sessions || {});
+                for (const sess of sessionList) {
+                    const span = findSessionSpan(bars, sess);
+                    if (!span) continue;
+                    const [i0, i1] = span;
+                    const x0 = Math.max(0, xForIndex(i0 - 0.5, plotW));
+                    const x1 = Math.min(plotW, xForIndex(i1 + 0.5, plotW));
+                    if (x1 <= x0) continue;
 
-                    if (showZones && lvl.zone_high != null && lvl.zone_low != null && lvl.zone_high > lvl.zone_low) {
-                        const zy1 = priceToY(lvl.zone_high, plotH);
-                        const zy2 = priceToY(lvl.zone_low, plotH);
-                        ctx.fillStyle = lvl.side === "SUPPORT" ? "rgba(34,197,94,0.12)" : "rgba(249,115,22,0.12)";
-                        ctx.fillRect(sx1, zy1, Math.max(1, sx2 - sx1), Math.max(1, zy2 - zy1));
+                    const isHoveredSess = state.hover.activeSession === sess.session_date;
+
+                    if (state.showNTR && sess.no_trade_range) {
+                        const ntr = sess.no_trade_range;
+                        const yTop = yForPrice(Number(ntr.res_price), priceH);
+                        const yBot = yForPrice(Number(ntr.sup_price), priceH);
+                        ctx.fillStyle = isHoveredSess ? "rgba(245, 158, 11, 0.16)" : "rgba(245, 158, 11, 0.08)";
+                        ctx.fillRect(x0, Math.min(yTop, yBot), x1 - x0, Math.abs(yBot - yTop));
                     }
 
-                    const ly = priceToY(lvl.price, plotH);
-                    ctx.strokeStyle = lvl.side === "SUPPORT" ? "#22c55e" : "#f97316";
-                    ctx.lineWidth = lvl.tf === "1w" ? 1.8 : 1.1;
-                    ctx.setLineDash(lvl.tf === "1w" ? [5, 3] : []);
-                    ctx.beginPath();
-                    ctx.moveTo(sx1, ly);
-                    ctx.lineTo(sx2, ly);
-                    ctx.stroke();
-                    ctx.setLineDash([]);
+                    for (const lvl of (sess.sr_levels || [])) {
+                        const tf = String(lvl.tf || "").toLowerCase();
+                        if (tf === "1w" && !state.show1W) continue;
+                        if (tf === "1d" && !state.show1D) continue;
+
+                        const anchor = Number(lvl.anchor_close ?? lvl.price ?? 0);
+                        const zLow = Number(lvl.zone_low ?? anchor);
+                        const zHigh = Number(lvl.zone_high ?? anchor);
+
+                        if (state.showZones && zHigh > zLow) {
+                            const zy0 = yForPrice(zHigh, priceH);
+                            const zy1 = yForPrice(zLow, priceH);
+                            ctx.fillStyle = tf === "1w"
+                                ? (isHoveredSess ? "rgba(56, 189, 248, 0.22)" : "rgba(56, 189, 248, 0.10)")
+                                : (isHoveredSess ? "rgba(167, 139, 250, 0.24)" : "rgba(167, 139, 250, 0.11)");
+                            ctx.fillRect(x0, Math.min(zy0, zy1), x1 - x0, Math.max(2, Math.abs(zy1 - zy0)));
+                        }
+
+                        const ay = yForPrice(anchor, priceH);
+                        ctx.save();
+                        ctx.strokeStyle = tf === "1w" ? "#38bdf8" : "#a78bfa";
+                        ctx.lineWidth = isHoveredSess ? 2.2 : 1.3;
+                        if (tf === "1w") ctx.setLineDash([5, 4]);
+                        ctx.beginPath(); ctx.moveTo(x0, ay); ctx.lineTo(x1, ay); ctx.stroke();
+                        ctx.restore();
+                    }
                 }
-            }
 
-            // Candlesticks
-            const step = plotW / slice.length;
-            const bodyW = Math.max(2, step * 0.68);
-            slice.forEach((c, i) => {
-                const cx = i * step + step / 2;
-                const bullish = c.c >= c.o;
-                const color = bullish ? "#16a34a" : "#dc2626";
-                ctx.strokeStyle = color;
-                ctx.fillStyle = color;
-                ctx.beginPath();
-                ctx.moveTo(cx, priceToY(c.h, plotH));
-                ctx.lineTo(cx, priceToY(c.l, plotH));
-                ctx.stroke();
+                // Candles & Futures volume bars
+                const s = Math.max(0, Math.floor(state.view.startIdx));
+                const e = Math.min(bars.length, Math.ceil(state.view.startIdx + state.view.count));
+                const candleW = Math.max(2, (plotW / Math.max(1, state.view.count)) * 0.65);
+                const maxVol = Math.max(1, ...bars.slice(s, e).map(b => Number(b.v || 0)));
 
-                const yOpen = priceToY(c.o, plotH);
-                const yClose = priceToY(c.c, plotH);
-                ctx.fillRect(cx - bodyW / 2, Math.min(yOpen, yClose), bodyW, Math.max(1.5, Math.abs(yClose - yOpen)));
-            });
+                for (let i = s; i < e; i++) {
+                    const b = bars[i];
+                    const x = xForIndex(i, plotW);
+                    const o = Number(b.o), hP = Number(b.h), lP = Number(b.l), c = Number(b.c);
+                    const isUp = c >= o;
+                    const color = isUp ? "#22c55e" : "#ef4444";
 
-            // CE / PE markers
-            if (showEvents) {
-                const visStartT = slice[0].t;
-                const visEndT = slice[slice.length - 1].t;
+                    const yO = yForPrice(o, priceH);
+                    const yC = yForPrice(c, priceH);
+                    const yH = yForPrice(hP, priceH);
+                    const yL = yForPrice(lP, priceH);
+
+                    ctx.strokeStyle = color;
+                    ctx.lineWidth = 1;
+                    ctx.beginPath(); ctx.moveTo(x, yH); ctx.lineTo(x, yL); ctx.stroke();
+
+                    ctx.fillStyle = color;
+                    ctx.fillRect(x - candleW / 2, Math.min(yO, yC), candleW, Math.max(1.5, Math.abs(yC - yO)));
+
+                    // Volume histogram
+                    const vol = Number(b.v || 0);
+                    const rvol = Number(b.rvol || 1.0);
+                    const vh = (vol / maxVol) * (VOL_H - 12);
+                    ctx.fillStyle = rvol >= 1.5 ? "rgba(56, 189, 248, 0.72)" : (isUp ? "rgba(34, 197, 94, 0.42)" : "rgba(239, 68, 68, 0.42)");
+                    ctx.fillRect(x - candleW / 2, totalH - vh, candleW, vh);
+                }
+
+                // Event markers (CE / PE / BLOCKED)
                 for (const ev of state.events) {
-                    if (!Number.isFinite(ev.t) || ev.t < visStartT || ev.t > visEndT) continue;
-                    const ex = timeToX(ev.t, plotW);
-                    const ey = priceToY(ev.spot, plotH);
-                    const isCE = ev.direction === "CE";
-                    ctx.fillStyle = isCE ? "#4ade80" : "#ef4444";
-                    ctx.beginPath();
-                    ctx.arc(ex, ey, 4.5, 0, Math.PI * 2);
-                    ctx.fill();
-                    ctx.font = "10px monospace";
-                    ctx.fillText(ev.direction, ex + 6, ey - 4);
+                    const evMs = parseTs(ev.timestamp);
+                    let bestIdx = -1, bestDiff = Infinity;
+                    for (let i = s; i < e; i++) {
+                        const diff = Math.abs(parseTs(bars[i].timestamp) - evMs);
+                        if (diff < bestDiff) { bestDiff = diff; bestIdx = i; }
+                    }
+                    if (bestIdx === -1) continue;
+                    const x = xForIndex(bestIdx, plotW);
+                    const y = yForPrice(Number(ev.spot_price || bars[bestIdx].c), priceH);
+                    const isBlocked = String(ev.status || "").includes("BLOCK") || String(ev.status || "").includes("COOLDOWN");
+                    ctx.fillStyle = isBlocked ? "#f59e0b" : (ev.option_type === "CE" ? "#22c55e" : "#ef4444");
+                    ctx.beginPath(); ctx.arc(x, y, 4.5, 0, Math.PI * 2); ctx.fill();
+                }
+
+                // Right Y-axis
+                ctx.fillStyle = "#121826";
+                ctx.fillRect(plotW, 0, AXIS_W, totalH);
+                ctx.fillStyle = "#cbd5e1";
+                ctx.font = "11px ui-monospace, monospace";
+                for (let r = 0; r <= 6; r++) {
+                    const y = (r / 6) * priceH;
+                    const p = priceForY(y, priceH);
+                    ctx.fillText(p.toFixed(1), plotW + 6, y + 4);
+                }
+
+                // Bottom X-axis
+                ctx.fillStyle = "#121826";
+                ctx.fillRect(0, totalH, w, AXIS_H);
+                ctx.fillStyle = "#cbd5e1";
+                const step = Math.max(1, Math.floor((e - s) / 6));
+                for (let i = s; i < e; i += step) {
+                    const x = xForIndex(i, plotW);
+                    ctx.fillText(String(bars[i].timestamp).slice(5, 16), Math.max(4, x - 28), totalH + 16);
+                }
+
+                // Crosshair
+                if (state.hover.x !== null && state.hover.y !== null && state.hover.x < plotW && state.hover.y < totalH) {
+                    ctx.save();
+                    ctx.strokeStyle = "rgba(226, 232, 240, 0.35)";
+                    ctx.setLineDash([4, 4]);
+                    ctx.beginPath(); ctx.moveTo(state.hover.x, 0); ctx.lineTo(state.hover.x, totalH); ctx.stroke();
+                    ctx.beginPath(); ctx.moveTo(0, state.hover.y); ctx.lineTo(plotW, state.hover.y); ctx.stroke();
+                    ctx.restore();
                 }
             }
 
-            // Crosshair
-            if (state.hoverIdx >= 0 && state.hoverX >= 0 && state.hoverX <= plotW) {
-                ctx.strokeStyle = "rgba(148, 163, 184, 0.35)";
-                ctx.setLineDash([3, 3]);
-                ctx.beginPath();
-                ctx.moveTo(state.hoverX, 0);
-                ctx.lineTo(state.hoverX, plotH);
-                ctx.moveTo(0, state.hoverY);
-                ctx.lineTo(plotW, state.hoverY);
-                ctx.stroke();
-                ctx.setLineDash([]);
+            function renderEvents() {
+                eventCount.textContent = String(state.events.length);
+                eventsList.innerHTML = state.events.slice(-150).reverse().map((ev, i) => {
+                    const isBlocked = String(ev.status || "").includes("BLOCK") || String(ev.status || "").includes("COOLDOWN");
+                    const cls = isBlocked ? "BLOCKED" : (ev.option_type || "CE");
+                    return `<div class="event-card" data-idx="${i}">
+        <div><span class="tag ${cls}">${ev.option_type || "SIG"}</span><span class="mono">${String(ev.timestamp).slice(0, 16)}</span></div>
+        <div class="mono" style="margin-top:3px">spot=${ev.spot_price ?? "-"} rvol=${ev.rvol ?? "-"}</div>
+        <div style="color:#94a3b8;margin-top:2px">${ev.status}: ${ev.reason || ""}</div>
+      </div>`;
+                }).join("");
             }
 
-            ctx.restore();
-
-            // Price axis
-            ctx.fillStyle = "#121826";
-            ctx.fillRect(plotW, 0, PRICE_AXIS_W, plotH);
-            ctx.fillStyle = "#8fa1bf";
-            ctx.font = "11px monospace";
-            for (let i = 0; i <= 5; i++) {
-                const p = state.yMin + ((state.yMax - state.yMin) * i) / 5;
-                const y = priceToY(p, plotH);
-                ctx.fillText(p.toFixed(1), plotW + 6, y + 4);
+            function renderRun(data) {
+                const rawBars = Array.isArray(data.candles) ? data.candles : [];
+                state.candles1m = rawBars;
+                state.candles5m = aggregate5m(rawBars);
+                state.sessions = data.sessions || {};
+                state.events = Array.isArray(data.events) ? data.events : [];
+                const bars = activeCandles();
+                state.view.startIdx = Math.max(0, bars.length - 140);
+                state.view.count = Math.min(140, Math.max(20, bars.length));
+                state.autoY = true;
+                document.getElementById("autoYBtn").textContent = "Auto Y: ON";
+                document.getElementById("autoYBtn").classList.add("active");
+                renderEvents();
+                draw();
             }
 
-            // Time axis
-            ctx.fillStyle = "#121826";
-            ctx.fillRect(0, plotH, w, TIME_AXIS_H);
-            ctx.fillStyle = "#8fa1bf";
-            const labelStep = Math.max(1, Math.floor(slice.length / 6));
-            for (let i = 0; i < slice.length; i += labelStep) {
-                const x = i * step + step / 2;
-                ctx.fillText(slice[i].ts.slice(5, 16).replace("T", " "), x, plotH + 17);
-            }
-        }
+            window.renderRun = renderRun;
+            window.addEventListener("sr-run-loaded", (e) => renderRun(e.detail));
 
-        function resize() {
-            const rect = canvas.parentElement.getBoundingClientRect();
-            const dpr = window.devicePixelRatio || 1;
-            canvas.width = Math.max(1, Math.floor(rect.width * dpr));
-            canvas.height = Math.max(1, Math.floor(rect.height * dpr));
-            ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-            draw();
-        }
-
-        canvas.addEventListener("wheel", e => {
-            e.preventDefault();
-            const total = state.candles.length;
-            if (!total) return;
-            const span = Math.max(20, state.endIdx - state.startIdx);
-            const factor = e.deltaY < 0 ? 0.85 : 1.15;
-            const nextSpan = Math.min(total, Math.max(20, Math.round(span * factor)));
-            state.endIdx = Math.min(total, state.startIdx + nextSpan);
-            state.startIdx = Math.max(0, state.endIdx - nextSpan);
-            draw();
-        }, { passive: false });
-
-        canvas.addEventListener("mousedown", e => {
-            const rect = canvas.getBoundingClientRect();
-            const x = e.clientX - rect.left;
-            const y = e.clientY - rect.top;
-            state.dragMode = x > canvas.clientWidth - PRICE_AXIS_W ? "y" : "x";
-            if (state.dragMode === "y") document.getElementById("autoY").checked = false;
-            state.dragX = x;
-            state.dragY = y;
-        });
-
-        window.addEventListener("mousemove", e => {
-            const rect = canvas.getBoundingClientRect();
-            const x = e.clientX - rect.left;
-            const y = e.clientY - rect.top;
-            const plotW = Math.max(1, canvas.clientWidth - PRICE_AXIS_W);
-
-            canvas.style.cursor = x > plotW ? "ns-resize" : "crosshair";
-
-            if (state.dragMode === "x") {
-                const span = Math.max(1, state.endIdx - state.startIdx);
-                const shift = Math.round(((state.dragX - x) / plotW) * span);
-                if (shift !== 0) {
-                    const nextStart = Math.max(0, Math.min(state.candles.length - span, state.startIdx + shift));
-                    state.startIdx = nextStart;
-                    state.endIdx = nextStart + span;
-                    state.dragX = x;
-                    draw();
+            // Mouse pan & axis zoom
+            canvas.addEventListener("mousedown", (e) => {
+                const rect = canvas.getBoundingClientRect();
+                const x = e.clientX - rect.left;
+                const y = e.clientY - rect.top;
+                const plotW = rect.width - AXIS_W;
+                const totalH = rect.height - AXIS_H;
+                const mode = x > plotW ? "axisY" : (y > totalH ? "axisX" : "plot");
+                state.drag = { mode, startX: x, startY: y, origStart: state.view.startIdx, origMin: state.view.minPrice, origMax: state.view.maxPrice };
+                if (mode === "axisY" || mode === "plot") {
+                    state.autoY = false;
+                    document.getElementById("autoYBtn").textContent = "Auto Y: OFF";
+                    document.getElementById("autoYBtn").classList.remove("active");
                 }
-            } else if (state.dragMode === "y") {
-                const dy = y - state.dragY;
-                const scale = (state.yMax - state.yMin) * 0.004 * dy;
-                state.yMin += scale;
-                state.yMax += scale;
-                state.dragY = y;
-                draw();
-            }
-
-            const slice = state.candles.slice(state.startIdx, state.endIdx);
-            if (slice.length && x >= 0 && x <= plotW) {
-                const idx = Math.min(slice.length - 1, Math.max(0, Math.floor((x / plotW) * slice.length)));
-                const c = slice[idx];
-                state.hoverIdx = idx;
-                state.hoverX = x;
-                state.hoverY = y;
-                const dayKey = c.ts.slice(0, 10);
-                const sess = state.sessions[dayKey];
-                const lvlCount = sess ? (sess.sr_levels || []).length : 0;
-                readout.textContent = `${c.ts.slice(0, 16).replace("T", " ")} (${state.timeframe}) | O:${c.o} H:${c.h} L:${c.l} C:${c.c} | Session ${dayKey} S/R:${lvlCount}`;
-                draw();
-            }
-        });
-
-        window.addEventListener("mouseup", () => { state.dragMode = null; });
-        canvas.addEventListener("dblclick", resetView);
-        window.addEventListener("resize", resize);
-        document.getElementById("resetViewBtn").addEventListener("click", resetView);
-        document.getElementById("toggleDrawerBtn").addEventListener("click", e => {
-            drawer.classList.toggle("collapsed");
-            e.target.classList.toggle("active", !drawer.classList.contains("collapsed"));
-            resize();
-        });
-
-        document.querySelectorAll("#tfGroup button").forEach(btn => {
-            btn.addEventListener("click", () => setTimeframe(btn.dataset.tf));
-        });
-
-        document.querySelectorAll(".drawer-tabs button").forEach(btn => {
-            btn.addEventListener("click", () => {
-                state.activeTab = btn.dataset.tab;
-                document.querySelectorAll(".drawer-tabs button").forEach(b => b.classList.toggle("active", b === btn));
-                renderDrawer();
             });
-        });
 
-        for (const id of ["show1d", "show1w", "showZones", "showNtr", "showEvents", "autoY"]) {
-            document.getElementById(id).addEventListener("change", draw);
-        }
+            window.addEventListener("mousemove", (e) => {
+                const rect = canvas.getBoundingClientRect();
+                const x = e.clientX - rect.left;
+                const y = e.clientY - rect.top;
+                const plotW = rect.width - AXIS_W;
+                const totalH = rect.height - AXIS_H;
+                const priceH = Math.max(40, totalH - VOL_H);
 
-        document.getElementById("loadFilesBtn").addEventListener("click", () => document.getElementById("fileInput").click());
-        document.getElementById("fileInput").addEventListener("change", async e => {
-            for (const file of Array.from(e.target.files || [])) {
-                const text = await file.text();
-                const records = file.name.endsWith(".jsonl")
-                    ? text.split(/\r?\n/).filter(Boolean).map(line => JSON.parse(line))
-                    : [JSON.parse(text)];
-                for (const rec of records) {
-                    const id = rec.run_id || file.name;
-                    state.runsCache.set(id, rec);
-                    const opt = document.createElement("option");
-                    opt.value = id;
-                    opt.textContent = `${id} (local)`;
-                    runSelect.prepend(opt);
-                    runSelect.value = id;
-                    renderRun(rec);
+                if (x > plotW) canvas.style.cursor = "ns-resize";
+                else if (y > totalH) canvas.style.cursor = "ew-resize";
+                else canvas.style.cursor = "crosshair";
+
+                if (state.drag) {
+                    const dx = x - state.drag.startX;
+                    const dy = y - state.drag.startY;
+                    if (state.drag.mode === "plot" || state.drag.mode === "axisX") {
+                        const shift = -(dx / Math.max(1, plotW)) * state.view.count;
+                        const maxStart = Math.max(0, activeCandles().length - 10);
+                        state.view.startIdx = Math.max(0, Math.min(maxStart, state.drag.origStart + shift));
+                    }
+                    if (state.drag.mode === "plot" || state.drag.mode === "axisY") {
+                        const span = state.drag.origMax - state.drag.origMin;
+                        const deltaP = (dy / Math.max(1, priceH)) * span;
+                        state.view.minPrice = state.drag.origMin + deltaP;
+                        state.view.maxPrice = state.drag.origMax + deltaP;
+                    }
+                    draw();
+                    return;
                 }
-            }
-        });
 
+                const bars = activeCandles();
+                const idx = Math.round(indexForX(x, plotW));
+                state.hover = { x, y, idx, activeSession: null };
+                if (bars[idx]) {
+                    const b = bars[idx];
+                    const dKey = dayKey(b.timestamp);
+                    state.hover.activeSession = dKey;
+                    const sess = state.sessions[dKey];
+                    const srCount = sess?.sr_levels?.length || 0;
+                    hoverInfo.textContent = `${b.timestamp}  O:${b.o} H:${b.h} L:${b.l} C:${b.c}  P:${priceForY(y, priceH).toFixed(1)}`;
+                    sessionInfo.textContent = `Session: ${dKey} | S/R: ${srCount} | Vol: ${Number(b.v || 0).toFixed(0)} | RVOL: ${Number(b.rvol || 1).toFixed(2)}`;
+                }
+                draw();
+            });
+
+            window.addEventListener("mouseup", () => { state.drag = null; });
+
+            canvas.addEventListener("wheel", (e) => {
+                e.preventDefault();
+                const rect = canvas.getBoundingClientRect();
+                const x = e.clientX - rect.left;
+                const plotW = rect.width - AXIS_W;
+                const totalH = rect.height - AXIS_H;
+                const priceH = Math.max(40, totalH - VOL_H);
+                const factor = e.deltaY < 0 ? 0.85 : 1.18;
+
+                if (x > plotW) {
+                    state.autoY = false;
+                    const mid = (state.view.minPrice + state.view.maxPrice) / 2;
+                    const half = ((state.view.maxPrice - state.view.minPrice) / 2) * factor;
+                    state.view.minPrice = mid - half;
+                    state.view.maxPrice = mid + half;
+                } else {
+                    const anchorIdx = indexForX(x, plotW);
+                    const nextCount = Math.max(15, Math.min(activeCandles().length || 500, state.view.count * factor));
+                    state.view.startIdx = Math.max(0, anchorIdx - (x / Math.max(1, plotW)) * nextCount);
+                    state.view.count = nextCount;
+                }
+                draw();
+            }, { passive: false });
+
+            canvas.addEventListener("dblclick", () => {
+                state.autoY = true;
+                const bars = activeCandles();
+                state.view.count = Math.min(140, Math.max(20, bars.length));
+                state.view.startIdx = Math.max(0, bars.length - state.view.count);
+                draw();
+            });
+
+            // Controls
+            document.getElementById("tf1m").onclick = () => { state.interval = "1m"; document.getElementById("tf1m").classList.add("active"); document.getElementById("tf5m").classList.remove("active"); draw(); };
+            document.getElementById("tf5m").onclick = () => { state.interval = "5m"; document.getElementById("tf5m").classList.add("active"); document.getElementById("tf1m").classList.remove("active"); draw(); };
+            const bindToggle = (id, key) => {
+                const btn = document.getElementById(id);
+                btn.onclick = () => { state[key] = !state[key]; btn.classList.toggle("active", state[key]); draw(); };
+            };
+            bindToggle("toggle1W", "show1W");
+            bindToggle("toggle1D", "show1D");
+            bindToggle("toggleZones", "showZones");
+            bindToggle("toggleNTR", "showNTR");
+            document.getElementById("autoYBtn").onclick = (e) => { state.autoY = !state.autoY; e.target.classList.toggle("active", state.autoY); e.target.textContent = `Auto Y: ${state.autoY ? "ON" : "OFF"}`; draw(); };
+            document.getElementById("resetViewBtn").onclick = () => canvas.dispatchEvent(new Event("dblclick"));
+            document.getElementById("toggleDrawerBtn").onclick = (e) => { workspace.classList.toggle("drawer-closed"); e.target.classList.toggle("active"); resizeCanvas(); };
+
+            document.getElementById("fileInput").addEventListener("change", async (e) => {
+                for (const file of e.target.files || []) {
+                    const text = await file.text();
+                    let parsed = null;
+                    if (file.name.endsWith(".jsonl")) {
+                        const lines = text.split(/\r?\n/).filter(Boolean).map(l => JSON.parse(l));
+                        parsed = { run_id: file.name, candles: lines, sessions: {}, events: [] };
+                    } else {
+                        parsed = JSON.parse(text);
+                    }
+                    const id = parsed.run_id || file.name;
+                    state.runs[id] = parsed;
+                    if (![...runSelect.options].some(o => o.value === id)) {
+                        runSelect.add(new Option(id, id));
+                    }
+                    runSelect.value = id;
+                    renderRun(parsed);
+                }
+            });
+
+            window.addEventListener("resize", resizeCanvas);
+            resizeCanvas();
+        })();
+    </script>
+    <script>
         async function autoLoadLocalRuns() {
             try {
                 const res = await fetch("/api/runs");
                 if (!res.ok) return;
                 const { runs } = await res.json();
-                if (!Array.isArray(runs) || !runs.length) return;
-                runSelect.innerHTML = runs.map(id => `<option value="${id}">${id}</option>`).join("");
-                const loadRun = async runId => {
-                    if (state.runsCache.has(runId)) {
-                        renderRun(state.runsCache.get(runId));
-                        return;
-                    }
+                if (!Array.isArray(runs) || runs.length === 0) return;
+
+                const select = document.getElementById("runSelect");
+                if (!select) return;
+
+                select.innerHTML = runs.map(id => `<option value="${id}">${id}</option>`).join("");
+                const loadSelected = async (runId) => {
                     const r = await fetch(`/api/runs/${encodeURIComponent(runId)}`);
                     if (!r.ok) return;
                     const data = await r.json();
-                    state.runsCache.set(runId, data);
-                    renderRun(data);
+                    if (typeof window.renderRun === "function") {
+                        window.renderRun(data);
+                    } else {
+                        window.dispatchEvent(new CustomEvent("sr-run-loaded", { detail: data }));
+                    }
                 };
-                runSelect.onchange = e => loadRun(e.target.value);
-                await loadRun(runs[0]);
-            } catch (_) { }
+
+                select.addEventListener("change", (e) => loadSelected(e.target.value));
+                await loadSelected(runs[0]);
+            } catch (_) {
+                // Fallback gracefully when opened directly via file://
+            }
         }
-
-        document.getElementById("refreshRunsBtn").addEventListener("click", autoLoadLocalRuns);
-
-        window.addEventListener("DOMContentLoaded", () => {
-            resize();
-            autoLoadLocalRuns();
-        });
+        window.addEventListener("DOMContentLoaded", autoLoadLocalRuns);
     </script>
 </body>
 

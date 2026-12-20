@@ -1,0 +1,7 @@
+run_id,min_rvol,rvol_futures,rvol_spot_proxy,rvol_missing,eligible_events,closed_trades,wins,losses,win_rate_pct,total_net_pnl,exits
+spotcliff-rvol10-buf8,1.0,0,1595,0,24,7,4,3,57.14,4421.25,"{""STOP"": 3, ""TRAIL"": 4}"
+spotcliff-rvol101-buf8,1.01,0,1595,0,0,0,0,0,0.0,0,{}
+spotcliff-rvol102-buf8,1.02,0,1595,0,0,0,0,0,0.0,0,{}
+spotcliff-rvol103-buf8,1.03,0,1595,0,0,0,0,0,0.0,0,{}
+spotcliff-rvol104-buf8,1.04,0,1595,0,0,0,0,0,0.0,0,{}
+spotcliff-rvol105-buf8,1.05,0,1595,0,0,0,0,0,0.0,0,{}

@@ -1,0 +1,56 @@
+{
+  "tag": "proxy_parity_recheck",
+  "archived_utc": "20261220T112625Z",
+  "is_real_futures_data": false,
+  "notes": "Parity/wiring snapshot generated from spot-derived proxy CSV; not live NSE_FO sign-off.",
+  "files": [
+    {
+      "source": "sr_strategy\\runs\\fut_validation\\fut_lock_both_summary.csv",
+      "archived_as": "fut_lock_both_summary.csv",
+      "size_bytes": 457,
+      "sha256": "c0b3c2853c7e38db415b7150d72b6404da49b6d32eb18e51ee6fbfcf96ae6012"
+    },
+    {
+      "source": "sr_strategy\\runs\\fut_validation\\csv-rvol10-buf8_s25_t15_lock_both.json",
+      "archived_as": "csv-rvol10-buf8_s25_t15_lock_both.json",
+      "size_bytes": 11272,
+      "sha256": "1c5dfb9a7c520cd30e6cf3740951959a71026c09845743fcd2d47d16e2716497"
+    },
+    {
+      "source": "sr_strategy\\runs\\fut_validation\\csv-rvol11-buf8_s25_t15_lock_both.json",
+      "archived_as": "csv-rvol11-buf8_s25_t15_lock_both.json",
+      "size_bytes": 857,
+      "sha256": "cb06379c706aa53133431e85cf3da9a02325209334e2548fe60523818d3caf6c"
+    },
+    {
+      "source": "sr_strategy\\runs\\fut_validation\\csv-rvol12-buf8_s25_t15_lock_both.json",
+      "archived_as": "csv-rvol12-buf8_s25_t15_lock_both.json",
+      "size_bytes": 857,
+      "sha256": "11abd2e4c8bc85175550cd2de793ce99a69df41a529261b642c454dfa6274429"
+    },
+    {
+      "source": "sr_strategy\\runs\\csv-rvol10-buf8.json",
+      "archived_as": "csv-rvol10-buf8.json",
+      "size_bytes": 480206,
+      "sha256": "bf3e3579e81faae5821b770ec9fb7580ff9816a95d3ece40eda9ce53ca487b01"
+    },
+    {
+      "source": "sr_strategy\\runs\\csv-rvol11-buf8.json",
+      "archived_as": "csv-rvol11-buf8.json",
+      "size_bytes": 482355,
+      "sha256": "7ab6656e1f03d29ddfda0a9ada76c409e2206f22d940a1d2d561946351998532"
+    },
+    {
+      "source": "sr_strategy\\runs\\csv-rvol12-buf8.json",
+      "archived_as": "csv-rvol12-buf8.json",
+      "size_bytes": 482355,
+      "sha256": "2cc76c41d805cce6333d50a5ccc86908dc5e315f72ee2e8fc3cc721d818aca2c"
+    },
+    {
+      "source": "data\\nifty_fut_proxy_5m.csv",
+      "archived_as": "nifty_fut_proxy_5m.csv",
+      "size_bytes": 55846,
+      "sha256": "45ebd456ac0a85da9cf68c3c357bfeabbdda7ab8ba0a70ee1b82b03620f71b43"
+    }
+  ]
+}

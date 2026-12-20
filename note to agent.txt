@@ -1,0 +1,10 @@
+Context handoff (post-commit):
+- Active workspace: auto-opt-ind. Real NSE_FO futures pipeline is now verified and committed.
+- Key artifacts:
+  - fetch_nifty_fut_5m.py (Upstox V3 5m exporter for NSE_FO|58875 / NIFTY26DECFUT)
+  - data/nifty_fut_5m.csv (1,627 rows, 2026-11-19 to 2026-12-18, zero_vol=0, zero_oi=0)
+  - sr_strategy/runs/fut_validation/fut_lock_both_summary.csv + rvol10/11/12 JSONs (external_csv, 1595/0/0, 6 trades, 66.67% WR, ₹6,521.25)
+- Next tasks when resuming:
+  1. Confirm git status / .gitignore has no exposed tokens or scratch files; confirm Upstox token rotation.
+  2. Inspect the 6 trades across rvol10/11/12 to verify whether min_rvol is binding and check rollover/liquidity effects in late Nov.
+  3. Expand validation sample (stitched multi-expiry front-month contracts, wider min_rvol sweep, expectancy/drawdown/slippage stress tests) before sizing up.

@@ -1,0 +1,33 @@
+{
+  "source_run_id": "spotcliff-rvol105-buf8",
+  "generated_at": "2026-12-19T20:54:06.211189+05:30",
+  "config": {
+    "qty_per_trade": 75,
+    "stop_pts": 25.0,
+    "target_pts": 70.0,
+    "trail_activation_pts": 40.0,
+    "trail_offset_pts": 15.0,
+    "slippage_pts_per_side": 1.5,
+    "fee_per_trade": 0.0,
+    "max_daily_loss": 5000.0,
+    "square_off_hhmm": "15:20",
+    "entry_cutoff_hhmm": "15:25",
+    "assume_utc_if_naive": false,
+    "kill_switch": false,
+    "lockout_zone_after_stop": true,
+    "lockout_zone_after_trail": true,
+    "zone_cooldown_minutes": 0.0,
+    "max_trades_per_zone": 2
+  },
+  "summary": {
+    "eligible_entry_events": 0,
+    "closed_trades": 0,
+    "skipped_entries": 0,
+    "wins": 0,
+    "losses": 0,
+    "win_rate_pct": 0.0,
+    "total_net_pnl": 0
+  },
+  "trades": [],
+  "skipped_entries": []
+}

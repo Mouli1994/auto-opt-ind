@@ -1,0 +1,4 @@
+run_id,min_rvol,status,rvol_futures,rvol_spot_proxy,rvol_missing,eligible_events,closed_trades,wins,losses,win_rate_pct,total_net_pnl,exits,csv_provenance,fut_csv_path
+csv-rvol10-buf8,1.0,OK,1595,0,0,18,6,4,2,66.67,6521.25,"{""TRAIL"": 4, ""STOP"": 2}",external_csv,data\nifty_fut_5m.csv
+csv-rvol11-buf8,1.1,OK,1595,0,0,17,6,4,2,66.67,6521.25,"{""TRAIL"": 4, ""STOP"": 2}",external_csv,data\nifty_fut_5m.csv
+csv-rvol12-buf8,1.2,OK,1595,0,0,16,6,4,2,66.67,6521.25,"{""TRAIL"": 4, ""STOP"": 2}",external_csv,data\nifty_fut_5m.csv
