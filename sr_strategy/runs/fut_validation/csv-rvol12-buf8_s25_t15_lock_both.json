@@ -1,6 +1,6 @@
 {
   "source_run_id": "csv-rvol12-buf8",
-  "generated_at": "2026-12-20T17:19:40.468419+05:30",
+  "generated_at": "2026-12-21T10:07:16.199986+05:30",
   "config": {
     "qty_per_trade": 75,
     "stop_pts": 25.0,
