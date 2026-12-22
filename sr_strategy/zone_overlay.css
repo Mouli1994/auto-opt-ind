@@ -1,0 +1,62 @@
+.zone-panel-card {
+    background: #0f172a;
+    border: 1px solid rgba(148, 163, 184, 0.22);
+    border-radius: 10px;
+    padding: 12px;
+    margin-top: 12px;
+    font-family: ui-sans-serif, system-ui, -apple-system, sans-serif;
+}
+
+.zone-panel-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 8px;
+    font-size: 12px;
+    font-weight: 600;
+    color: #e2e8f0;
+}
+
+.lock-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+
+.lock-chip {
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 11px;
+    padding: 3px 8px;
+    border-radius: 6px;
+    border: 1px solid rgba(248, 113, 113, 0.55);
+    background: rgba(127, 29, 29, 0.42);
+    color: #fecaca;
+}
+
+.lock-chip--clear {
+    border-color: rgba(148, 163, 184, 0.3);
+    background: rgba(30, 41, 59, 0.55);
+    color: #94a3b8;
+}
+
+.headroom-pill {
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 11px;
+    padding: 2px 8px;
+    border-radius: 999px;
+    border: 1px solid transparent;
+    white-space: nowrap;
+}
+
+.headroom-pill--ok {
+    color: #86efac;
+    background: rgba(20, 83, 45, 0.45);
+    border-color: rgba(74, 222, 128, 0.4);
+}
+
+.headroom-pill--blocked {
+    color: #fca5a5;
+    background: rgba(127, 29, 29, 0.58);
+    border-color: rgba(248, 113, 113, 0.58);
+}

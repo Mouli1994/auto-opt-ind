@@ -1,0 +1,342 @@
+<!doctype html>
+<html lang="en">
+
+<head>
+    <meta charset="utf-8" />
+    <title>Phase 1 Futures Paper Dashboard</title>
+    <style>
+        body {
+            font-family: system-ui, sans-serif;
+            margin: 0;
+            background: #0f172a;
+            color: #e2e8f0;
+        }
+
+        header {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 14px;
+            align-items: center;
+            padding: 12px 18px;
+            background: #1e293b;
+            border-bottom: 1px solid #334155;
+        }
+
+        .kpi {
+            background: #0f172a;
+            padding: 8px 12px;
+            border-radius: 6px;
+            border: 1px solid #334155;
+        }
+
+        .kpi span {
+            display: block;
+            font-size: 11px;
+            color: #94a3b8;
+        }
+
+        .kpi strong {
+            font-size: 15px;
+        }
+
+        .grid {
+            display: grid;
+            grid-template-columns: 2.2fr 1fr;
+            gap: 14px;
+            padding: 14px 18px;
+        }
+
+        .panel {
+            background: #1e293b;
+            border: 1px solid #334155;
+            border-radius: 8px;
+            padding: 12px;
+        }
+
+        .toolbar {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 8px;
+            flex-wrap: wrap;
+        }
+
+        .tabs button,
+        .toolbar .hint {
+            font-size: 12px;
+        }
+
+        .tabs button {
+            background: #334155;
+            color: #e2e8f0;
+            border: 0;
+            padding: 6px 12px;
+            border-radius: 4px;
+            cursor: pointer;
+            margin-right: 6px;
+        }
+
+        .tabs button.active {
+            background: #2563eb;
+        }
+
+        .hint {
+            color: #94a3b8;
+        }
+
+        canvas {
+            width: 100%;
+            height: 440px;
+            background: #0b1220;
+            border-radius: 6px;
+            display: block;
+            margin-top: 10px;
+            cursor: grab;
+        }
+
+        canvas:active {
+            cursor: grabbing;
+        }
+
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 12px;
+            margin-top: 8px;
+        }
+
+        th,
+        td {
+            border-bottom: 1px solid #334155;
+            padding: 6px 4px;
+            text-align: left;
+        }
+
+        .warn {
+            color: #fbbf24;
+            font-weight: 600;
+            font-size: 12px;
+        }
+
+        .pos {
+            color: #34d399;
+        }
+
+        .neg {
+            color: #f87171;
+        }
+    </style>
+</head>
+
+<body>
+    <header>
+        <div class="kpi"><span>Mode</span><strong id="mode">-</strong></div>
+        <div class="kpi"><span>Last Px</span><strong id="lastPx">-</strong></div>
+        <div class="kpi"><span>Total P&amp;L</span><strong id="totalPnl">-</strong></div>
+        <div class="kpi"><span>Loss Cap</span><strong id="lossCap">-</strong></div>
+        <div class="kpi"><span>Trades</span><strong id="tradesCount">-</strong></div>
+        <div class="kpi"><span>RVOL (fut/miss)</span><strong id="rvolSrc">-</strong></div>
+        <div class="kpi"><span>Feed Key</span><strong id="feedKey">-</strong></div>
+        <div id="alert" class="warn"></div>
+    </header>
+    <div class="grid">
+        <div class="panel">
+            <div class="toolbar">
+                <div class="tabs">
+                    <button data-tf="1m" class="active">1m</button>
+                    <button data-tf="5m">5m</button>
+                    <button data-tf="15m">15m</button>
+                    <button data-tf="1h">1h</button>
+                </div>
+                <div class="hint">Drag X: pan | Drag Y: price scale | Wheel: zoom | Double-click: reset</div>
+            </div>
+            <canvas id="chart" width="960" height="440"></canvas>
+        </div>
+        <div class="panel">
+            <h3>S/R Levels (1d / 1w)</h3>
+            <div id="srBox" style="font-size:13px;"></div>
+            <h3 style="margin-top:14px;">Open Position</h3>
+            <div id="posBox" style="font-size:13px;">None</div>
+            <h3 style="margin-top:14px;">Feed Status</h3>
+            <div id="feedBox" style="font-size:12px;color:#cbd5e1;">-</div>
+            <h3 style="margin-top:14px;">Closed Trades</h3>
+            <table>
+                <thead>
+                    <tr>
+                        <th>ID</th>
+                        <th>Side</th>
+                        <th>Exit</th>
+                        <th>Net ₹</th>
+                    </tr>
+                </thead>
+                <tbody id="tradesBody"></tbody>
+            </table>
+        </div>
+    </div>
+    <script>
+        let tf = "1m", latest = null;
+        let viewCount = 120, panOffset = 0, priceZoom = 1.0;
+        let isDragging = false, dragStartX = 0, dragStartY = 0, dragStartPan = 0, dragStartZoom = 1.0;
+
+        document.querySelectorAll(".tabs button").forEach(btn => {
+            btn.onclick = () => {
+                document.querySelectorAll(".tabs button").forEach(b => b.classList.remove("active"));
+                btn.classList.add("active");
+                tf = btn.dataset.tf;
+                panOffset = 0;
+                if (latest) draw(latest);
+            };
+        });
+
+        const canvas = document.getElementById("chart");
+        const ctx = canvas.getContext("2d");
+
+        canvas.addEventListener("mousedown", e => {
+            isDragging = true;
+            dragStartX = e.clientX;
+            dragStartY = e.clientY;
+            dragStartPan = panOffset;
+            dragStartZoom = priceZoom;
+        });
+        window.addEventListener("mouseup", () => { isDragging = false; });
+        window.addEventListener("mousemove", e => {
+            if (!isDragging || !latest) return;
+            const bars = ((latest.candles || {})[tf]) || [];
+            const plotW = canvas.width - 82;
+            const dx = e.clientX - dragStartX;
+            const dy = e.clientY - dragStartY;
+            panOffset = Math.max(
+                0,
+                Math.min(Math.max(0, bars.length - 10), Math.round(dragStartPan + (dx / Math.max(plotW, 1)) * viewCount))
+            );
+            priceZoom = Math.max(0.4, Math.min(4.0, dragStartZoom * (1 + dy * 0.003)));
+            draw(latest);
+        });
+        canvas.addEventListener("wheel", e => {
+            e.preventDefault();
+            const factor = e.deltaY < 0 ? 0.85 : 1.18;
+            viewCount = Math.max(20, Math.min(400, Math.round(viewCount * factor)));
+            if (latest) draw(latest);
+        }, { passive: false });
+        canvas.addEventListener("dblclick", () => {
+            viewCount = 120;
+            panOffset = 0;
+            priceZoom = 1.0;
+            if (latest) draw(latest);
+        });
+
+        function draw(s) {
+            latest = s;
+            document.getElementById("mode").textContent = s.mode || "-";
+            document.getElementById("lastPx").textContent = s.last_px ?? "-";
+            const pnlEl = document.getElementById("totalPnl");
+            pnlEl.textContent = `₹${(s.total_pnl_inr ?? 0).toFixed(2)}`;
+            pnlEl.className = (s.total_pnl_inr ?? 0) >= 0 ? "pos" : "neg";
+            document.getElementById("lossCap").textContent = `₹${(s.loss_cap_inr ?? 0).toFixed(0)}`;
+            document.getElementById("tradesCount").textContent = `${s.trades_today ?? 0}/${s.daily_trades_cap ?? 5}`;
+            const rv = s.rvol_sources || {};
+            document.getElementById("rvolSrc").textContent = `${rv.futures ?? 0}/${rv.missing ?? 0}`;
+            const fs = s.feed_status || {};
+            document.getElementById("feedKey").textContent = fs.instrument_key || "-";
+            document.getElementById("alert").textContent = s.kill_switch_reason ? `KILL-SWITCH: ${s.kill_switch_reason}` : "";
+
+            const sr = s.sr_levels || {};
+            document.getElementById("srBox").innerHTML =
+                `1d: ${(sr["1d"] || []).join(", ") || "-"}<br/>1w: ${(sr["1w"] || []).join(", ") || "-"}`;
+
+            const p = s.open_position;
+            document.getElementById("posBox").innerHTML = p
+                ? `${p.trade_id} (${p.side}) @ ${p.entry_fill_px} | SL ${p.stop_px} | TGT ${p.target_px}`
+                : "None";
+
+            document.getElementById("feedBox").innerHTML =
+                `poll: ${fs.poll_seconds ?? "-"}s | errors: ${fs.poll_errors ?? 0}<br/>last bar: ${fs.last_bar_ts || "-"}<br/>err: ${fs.last_error || "none"}`;
+
+            const tbody = document.getElementById("tradesBody");
+            tbody.innerHTML = (s.closed_trades || []).slice().reverse().map(t =>
+                `<tr><td>${t.trade_id.slice(-3)}</td><td>${t.side}</td><td>${t.exit_reason}</td><td class="${t.net_pnl_inr >= 0 ? 'pos' : 'neg'}">${t.net_pnl_inr.toFixed(2)}</td></tr>`
+            ).join("");
+
+            const allBars = ((s.candles || {})[tf]) || [];
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            if (!allBars.length) return;
+
+            const padRight = 82, padBottom = 28, padTop = 14;
+            const plotW = canvas.width - padRight;
+            const plotH = canvas.height - padTop - padBottom;
+
+            const endIdx = Math.max(1, allBars.length - panOffset);
+            const startIdx = Math.max(0, endIdx - viewCount);
+            const bars = allBars.slice(startIdx, endIdx);
+
+            const prices = bars.flatMap(b => [b.low, b.high]);
+            const rawMin = Math.min(...prices), rawMax = Math.max(...prices);
+            const mid = (rawMin + rawMax) / 2;
+            const halfSpan = Math.max((rawMax - rawMin) / 2, 1) / priceZoom;
+            const minP = mid - halfSpan, maxP = mid + halfSpan;
+            const yOf = v => padTop + (1 - (v - minP) / (maxP - minP)) * plotH;
+
+            ctx.font = "11px monospace";
+            ctx.textAlign = "left";
+            ctx.textBaseline = "middle";
+            for (let i = 0; i <= 5; i++) {
+                const val = minP + ((maxP - minP) * i) / 5;
+                const y = yOf(val);
+                ctx.strokeStyle = "#1e293b";
+                ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(plotW, y); ctx.stroke();
+                ctx.fillStyle = "#94a3b8";
+                ctx.fillText(val.toFixed(1), plotW + 6, y);
+            }
+
+            const drawSr = (arr, color, dash) => {
+                ctx.strokeStyle = color; ctx.setLineDash(dash);
+                (arr || []).forEach(lvl => {
+                    if (lvl < minP || lvl > maxP) return;
+                    const y = yOf(lvl);
+                    ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(plotW, y); ctx.stroke();
+                });
+                ctx.setLineDash([]);
+            };
+            drawSr(sr["1d"], "#38bdf8", [5, 4]);
+            drawSr(sr["1w"], "#f59e0b", [2, 4]);
+
+            const step = plotW / bars.length;
+            ctx.textAlign = "center";
+            ctx.textBaseline = "top";
+            bars.forEach((b, i) => {
+                const x = i * step + step * 0.5;
+                const up = b.close >= b.open;
+                ctx.strokeStyle = up ? "#34d399" : "#f87171";
+                ctx.beginPath(); ctx.moveTo(x, yOf(b.low)); ctx.lineTo(x, yOf(b.high)); ctx.stroke();
+                const top = Math.min(yOf(b.open), yOf(b.close));
+                const h = Math.max(Math.abs(yOf(b.close) - yOf(b.open)), 2);
+                ctx.fillStyle = up ? "#34d399" : "#f87171";
+                ctx.fillRect(x - Math.max(step * 0.3, 1.5), top, Math.max(step * 0.6, 3), h);
+
+                if (i % Math.max(1, Math.floor(bars.length / 6)) === 0) {
+                    ctx.fillStyle = "#94a3b8";
+                    ctx.fillText(String(b.time).slice(11, 16), x, padTop + plotH + 6);
+                }
+            });
+
+            (s.closed_trades || []).forEach(t => {
+                const idx = bars.findIndex(b => b.time.slice(0, 16) === t.entry_ts.slice(0, 16));
+                if (idx >= 0 && t.entry_fill_px >= minP && t.entry_fill_px <= maxP) {
+                    ctx.fillStyle = t.side === "LONG" ? "#22c55e" : "#ef4444";
+                    ctx.beginPath(); ctx.arc(idx * step + step * 0.5, yOf(t.entry_fill_px), 5, 0, Math.PI * 2); ctx.fill();
+                }
+            });
+        }
+
+        async function poll() {
+            try {
+                const r = await fetch("/api/state", { cache: "no-store" });
+                if (r.ok) draw(await r.json());
+            } catch (_) { }
+            setTimeout(poll, 1500);
+        }
+        poll();
+    </script>
+</body>
+
+</html>

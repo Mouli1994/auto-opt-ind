@@ -1,341 +1,820 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="en">
 
 <head>
-    <meta charset="utf-8" />
-    <title>Phase 1 Futures Paper Dashboard</title>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>NIFTY Futures Paper Dashboard</title>
     <style>
-        body {
-            font-family: system-ui, sans-serif;
-            margin: 0;
-            background: #0f172a;
-            color: #e2e8f0;
+        :root {
+            --bg: #070d19;
+            --panel: #0f172a;
+            --panel-2: #111c33;
+            --border: rgba(148, 163, 184, 0.2);
+            --text: #e2e8f0;
+            --muted: #94a3b8;
+            --green: #22c55e;
+            --red: #ef4444;
+            --amber: #f59e0b;
+            --cyan: #38bdf8;
         }
 
-        header {
+        * {
+            box-sizing: border-box;
+        }
+
+        body {
+            margin: 0;
+            background: var(--bg);
+            color: var(--text);
+            font-family: ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+        }
+
+        .topbar {
             display: flex;
             flex-wrap: wrap;
-            gap: 14px;
-            align-items: center;
-            padding: 12px 18px;
-            background: #1e293b;
-            border-bottom: 1px solid #334155;
+            gap: 10px;
+            padding: 12px 16px;
+            border-bottom: 1px solid var(--border);
+            background: #091120;
         }
 
         .kpi {
-            background: #0f172a;
-            padding: 8px 12px;
-            border-radius: 6px;
-            border: 1px solid #334155;
-        }
-
-        .kpi span {
-            display: block;
-            font-size: 11px;
-            color: #94a3b8;
-        }
-
-        .kpi strong {
-            font-size: 15px;
-        }
-
-        .grid {
-            display: grid;
-            grid-template-columns: 2.2fr 1fr;
-            gap: 14px;
-            padding: 14px 18px;
-        }
-
-        .panel {
-            background: #1e293b;
-            border: 1px solid #334155;
+            background: var(--panel);
+            border: 1px solid var(--border);
             border-radius: 8px;
+            padding: 8px 12px;
+            min-width: 118px;
+        }
+
+        .kpi .lbl {
+            font-size: 11px;
+            color: var(--muted);
+        }
+
+        .kpi .val {
+            font-size: 15px;
+            font-weight: 700;
+            margin-top: 2px;
+            font-variant-numeric: tabular-nums;
+        }
+
+        .layout {
+            display: grid;
+            grid-template-columns: 1fr 310px;
+            gap: 14px;
+            padding: 14px 16px;
+            align-items: start;
+        }
+
+        @media (max-width: 1024px) {
+            .layout {
+                grid-template-columns: 1fr;
+            }
+        }
+
+        .chart-card {
+            background: var(--panel);
+            border: 1px solid var(--border);
+            border-radius: 10px;
             padding: 12px;
         }
 
-        .toolbar {
+        .chart-toolbar {
             display: flex;
             justify-content: space-between;
             align-items: center;
-            gap: 8px;
             flex-wrap: wrap;
+            gap: 8px;
+            margin-bottom: 10px;
         }
 
-        .tabs button,
-        .toolbar .hint {
+        .tf-group {
+            display: flex;
+            gap: 6px;
+        }
+
+        .tf-btn {
+            background: var(--panel-2);
+            color: var(--text);
+            border: 1px solid var(--border);
+            border-radius: 6px;
+            padding: 5px 10px;
             font-size: 12px;
-        }
-
-        .tabs button {
-            background: #334155;
-            color: #e2e8f0;
-            border: 0;
-            padding: 6px 12px;
-            border-radius: 4px;
             cursor: pointer;
-            margin-right: 6px;
         }
 
-        .tabs button.active {
+        .tf-btn.active {
             background: #2563eb;
+            border-color: #3b82f6;
+            color: #fff;
+            font-weight: 600;
         }
 
         .hint {
-            color: #94a3b8;
+            font-size: 12px;
+            color: var(--muted);
+        }
+
+        .canvas-wrap {
+            position: relative;
+            width: 100%;
+            height: 540px;
+            border-radius: 8px;
+            overflow: hidden;
+            border: 1px solid var(--border);
+            background: #060c18;
         }
 
         canvas {
-            width: 100%;
-            height: 440px;
-            background: #0b1220;
-            border-radius: 6px;
             display: block;
-            margin-top: 10px;
-            cursor: grab;
+            width: 100%;
+            height: 100%;
+            cursor: crosshair;
         }
 
-        canvas:active {
-            cursor: grabbing;
+        .ohlc-hud {
+            position: absolute;
+            top: 10px;
+            left: 12px;
+            z-index: 3;
+            pointer-events: none;
+            background: rgba(9, 17, 32, 0.88);
+            border: 1px solid rgba(148, 163, 184, 0.28);
+            border-radius: 6px;
+            padding: 6px 10px;
+            font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+            font-size: 11.5px;
+            line-height: 1.45;
+            color: var(--text);
+            white-space: nowrap;
+        }
+
+        .ohlc-hud .tag {
+            color: var(--muted);
+            margin-right: 4px;
+        }
+
+        .ohlc-hud .up {
+            color: var(--green);
+            font-weight: 600;
+        }
+
+        .ohlc-hud .dn {
+            color: var(--red);
+            font-weight: 600;
+        }
+
+        .sidebar {
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+        }
+
+        .side-card {
+            background: var(--panel);
+            border: 1px solid var(--border);
+            border-radius: 10px;
+            padding: 12px;
+            font-size: 12.5px;
+        }
+
+        .side-card h3 {
+            margin: 0 0 8px;
+            font-size: 13px;
+            color: #f8fafc;
+        }
+
+        .muted {
+            color: var(--muted);
+        }
+
+        .zone-panel-header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+            margin-bottom: 8px;
+            font-size: 12.5px;
+            font-weight: 600;
+        }
+
+        .lock-chips {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 6px;
+        }
+
+        .lock-chip {
+            font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+            font-size: 11px;
+            padding: 3px 8px;
+            border-radius: 6px;
+            border: 1px solid rgba(248, 113, 113, 0.55);
+            background: rgba(127, 29, 29, 0.42);
+            color: #fecaca;
+        }
+
+        .lock-chip--clear {
+            border-color: rgba(148, 163, 184, 0.3);
+            background: rgba(30, 41, 59, 0.55);
+            color: #94a3b8;
+        }
+
+        .headroom-pill {
+            font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+            font-size: 11px;
+            padding: 2px 8px;
+            border-radius: 999px;
+            white-space: nowrap;
+        }
+
+        .headroom-pill--ok {
+            color: #86efac;
+            background: rgba(20, 83, 45, 0.45);
+            border: 1px solid rgba(74, 222, 128, 0.4);
+        }
+
+        .headroom-pill--blocked {
+            color: #fca5a5;
+            background: rgba(127, 29, 29, 0.58);
+            border: 1px solid rgba(248, 113, 113, 0.58);
         }
 
         table {
             width: 100%;
             border-collapse: collapse;
-            font-size: 12px;
-            margin-top: 8px;
+            font-size: 11.5px;
         }
 
         th,
         td {
-            border-bottom: 1px solid #334155;
-            padding: 6px 4px;
+            padding: 5px 4px;
+            border-bottom: 1px solid rgba(148, 163, 184, 0.12);
             text-align: left;
         }
 
-        .warn {
-            color: #fbbf24;
+        th {
+            color: var(--muted);
             font-weight: 600;
-            font-size: 12px;
-        }
-
-        .pos {
-            color: #34d399;
-        }
-
-        .neg {
-            color: #f87171;
         }
     </style>
 </head>
 
 <body>
-    <header>
-        <div class="kpi"><span>Mode</span><strong id="mode">-</strong></div>
-        <div class="kpi"><span>Last Px</span><strong id="lastPx">-</strong></div>
-        <div class="kpi"><span>Total P&amp;L</span><strong id="totalPnl">-</strong></div>
-        <div class="kpi"><span>Loss Cap</span><strong id="lossCap">-</strong></div>
-        <div class="kpi"><span>Trades</span><strong id="tradesCount">-</strong></div>
-        <div class="kpi"><span>RVOL (fut/miss)</span><strong id="rvolSrc">-</strong></div>
-        <div class="kpi"><span>Feed Key</span><strong id="feedKey">-</strong></div>
-        <div id="alert" class="warn"></div>
-    </header>
-    <div class="grid">
-        <div class="panel">
-            <div class="toolbar">
-                <div class="tabs">
-                    <button data-tf="1m" class="active">1m</button>
-                    <button data-tf="5m">5m</button>
-                    <button data-tf="15m">15m</button>
-                    <button data-tf="1h">1h</button>
-                </div>
-                <div class="hint">Drag X: pan | Drag Y: price scale | Wheel: zoom | Double-click: reset</div>
-            </div>
-            <canvas id="chart" width="960" height="440"></canvas>
+    <div class="topbar">
+        <div class="kpi">
+            <div class="lbl">Mode</div>
+            <div class="val" id="kpi-mode">-</div>
         </div>
-        <div class="panel">
-            <h3>S/R Levels (1d / 1w)</h3>
-            <div id="srBox" style="font-size:13px;"></div>
-            <h3 style="margin-top:14px;">Open Position</h3>
-            <div id="posBox" style="font-size:13px;">None</div>
-            <h3 style="margin-top:14px;">Feed Status</h3>
-            <div id="feedBox" style="font-size:12px;color:#cbd5e1;">-</div>
-            <h3 style="margin-top:14px;">Closed Trades</h3>
-            <table>
-                <thead>
-                    <tr>
-                        <th>ID</th>
-                        <th>Side</th>
-                        <th>Exit</th>
-                        <th>Net ₹</th>
-                    </tr>
-                </thead>
-                <tbody id="tradesBody"></tbody>
-            </table>
+        <div class="kpi">
+            <div class="lbl">Last Px</div>
+            <div class="val" id="kpi-px">-</div>
+        </div>
+        <div class="kpi">
+            <div class="lbl">Total P&amp;L</div>
+            <div class="val" id="kpi-pnl">-</div>
+        </div>
+        <div class="kpi">
+            <div class="lbl">Loss Cap</div>
+            <div class="val" id="kpi-cap">-</div>
+        </div>
+        <div class="kpi">
+            <div class="lbl">Trades</div>
+            <div class="val" id="kpi-trades">-</div>
+        </div>
+        <div class="kpi">
+            <div class="lbl">RVOL (fut/miss)</div>
+            <div class="val" id="kpi-rvol">-</div>
+        </div>
+        <div class="kpi">
+            <div class="lbl">Feed Key</div>
+            <div class="val" id="kpi-key">-</div>
         </div>
     </div>
+
+    <div class="layout">
+        <div class="chart-card">
+            <div class="chart-toolbar">
+                <div class="tf-group" id="tf-buttons">
+                    <button class="tf-btn" data-tf="1m">1m</button>
+                    <button class="tf-btn" data-tf="5m">5m</button>
+                    <button class="tf-btn" data-tf="15m">15m</button>
+                    <button class="tf-btn active" data-tf="1h">1h</button>
+                </div>
+                <div class="hint">Drag X: pan · Drag Y: price scale · Wheel: zoom · Double-click: reset</div>
+            </div>
+            <div class="canvas-wrap">
+                <div class="ohlc-hud" id="ohlc-hud">
+                    <span class="muted">Hover chart for OHLC</span>
+                </div>
+                <canvas id="chart"></canvas>
+            </div>
+        </div>
+
+        <div class="sidebar">
+            <div class="side-card">
+                <h3>S/R Levels</h3>
+                <div id="sr-info" class="muted">-</div>
+            </div>
+            <div class="side-card">
+                <h3>Open Position</h3>
+                <div id="pos-info" class="muted">None</div>
+            </div>
+            <div class="side-card">
+                <h3>Feed Status</h3>
+                <div id="feed-info" class="muted">-</div>
+            </div>
+            <div id="session-zone-panel" class="side-card"></div>
+            <div class="side-card">
+                <h3>Closed Trades</h3>
+                <table>
+                    <thead>
+                        <tr>
+                            <th>ID</th>
+                            <th>Side</th>
+                            <th>Exit</th>
+                            <th>Net</th>
+                        </tr>
+                    </thead>
+                    <tbody id="trades-body">
+                        <tr>
+                            <td colspan="4" class="muted">No trades</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
     <script>
-        let tf = "1m", latest = null;
-        let viewCount = 120, panOffset = 0, priceZoom = 1.0;
-        let isDragging = false, dragStartX = 0, dragStartY = 0, dragStartPan = 0, dragStartZoom = 1.0;
-
-        document.querySelectorAll(".tabs button").forEach(btn => {
-            btn.onclick = () => {
-                document.querySelectorAll(".tabs button").forEach(b => b.classList.remove("active"));
-                btn.classList.add("active");
-                tf = btn.dataset.tf;
-                panOffset = 0;
-                if (latest) draw(latest);
-            };
-        });
-
         const canvas = document.getElementById("chart");
         const ctx = canvas.getContext("2d");
+        const hud = document.getElementById("ohlc-hud");
 
-        canvas.addEventListener("mousedown", e => {
-            isDragging = true;
-            dragStartX = e.clientX;
-            dragStartY = e.clientY;
-            dragStartPan = panOffset;
-            dragStartZoom = priceZoom;
-        });
-        window.addEventListener("mouseup", () => { isDragging = false; });
-        window.addEventListener("mousemove", e => {
-            if (!isDragging || !latest) return;
-            const bars = ((latest.candles || {})[tf]) || [];
-            const plotW = canvas.width - 82;
-            const dx = e.clientX - dragStartX;
-            const dy = e.clientY - dragStartY;
-            panOffset = Math.max(
-                0,
-                Math.min(Math.max(0, bars.length - 10), Math.round(dragStartPan + (dx / Math.max(plotW, 1)) * viewCount))
-            );
-            priceZoom = Math.max(0.4, Math.min(4.0, dragStartZoom * (1 + dy * 0.003)));
-            draw(latest);
-        });
-        canvas.addEventListener("wheel", e => {
-            e.preventDefault();
-            const factor = e.deltaY < 0 ? 0.85 : 1.18;
-            viewCount = Math.max(20, Math.min(400, Math.round(viewCount * factor)));
-            if (latest) draw(latest);
-        }, { passive: false });
-        canvas.addEventListener("dblclick", () => {
-            viewCount = 120;
-            panOffset = 0;
-            priceZoom = 1.0;
-            if (latest) draw(latest);
-        });
+        let activeTf = "1h";
+        let latestState = null;
+        let viewCount = 140;
+        let viewOffset = 0; // bars back from end
+        let priceScale = 1.0;
+        let priceShift = 0.0;
 
-        function draw(s) {
-            latest = s;
-            document.getElementById("mode").textContent = s.mode || "-";
-            document.getElementById("lastPx").textContent = s.last_px ?? "-";
-            const pnlEl = document.getElementById("totalPnl");
-            pnlEl.textContent = `₹${(s.total_pnl_inr ?? 0).toFixed(2)}`;
-            pnlEl.className = (s.total_pnl_inr ?? 0) >= 0 ? "pos" : "neg";
-            document.getElementById("lossCap").textContent = `₹${(s.loss_cap_inr ?? 0).toFixed(0)}`;
-            document.getElementById("tradesCount").textContent = `${s.trades_today ?? 0}/${s.daily_trades_cap ?? 5}`;
-            const rv = s.rvol_sources || {};
-            document.getElementById("rvolSrc").textContent = `${rv.futures ?? 0}/${rv.missing ?? 0}`;
-            const fs = s.feed_status || {};
-            document.getElementById("feedKey").textContent = fs.instrument_key || "-";
-            document.getElementById("alert").textContent = s.kill_switch_reason ? `KILL-SWITCH: ${s.kill_switch_reason}` : "";
+        let dragMode = null; // "pan" | "price"
+        let dragStartX = 0;
+        let dragStartY = 0;
+        let dragStartOffset = 0;
+        let dragStartShift = 0;
+        let pointerPos = null; // { x, y }
 
-            const sr = s.sr_levels || {};
-            document.getElementById("srBox").innerHTML =
-                `1d: ${(sr["1d"] || []).join(", ") || "-"}<br/>1w: ${(sr["1w"] || []).join(", ") || "-"}`;
+        function dateKeyIST(ts) {
+            const d = new Date(ts);
+            if (Number.isNaN(d.getTime())) return String(ts || "").slice(0, 10);
+            return new Intl.DateTimeFormat("en-CA", {
+                timeZone: "Asia/Kolkata",
+                year: "numeric", month: "2-digit", day: "2-digit"
+            }).format(d);
+        }
 
-            const p = s.open_position;
-            document.getElementById("posBox").innerHTML = p
-                ? `${p.trade_id} (${p.side}) @ ${p.entry_fill_px} | SL ${p.stop_px} | TGT ${p.target_px}`
-                : "None";
+        function fmtDDMM(ts) {
+            const d = new Date(ts);
+            if (Number.isNaN(d.getTime())) return "";
+            return new Intl.DateTimeFormat("en-GB", {
+                timeZone: "Asia/Kolkata",
+                day: "2-digit", month: "2-digit"
+            }).format(d);
+        }
 
-            document.getElementById("feedBox").innerHTML =
-                `poll: ${fs.poll_seconds ?? "-"}s | errors: ${fs.poll_errors ?? 0}<br/>last bar: ${fs.last_bar_ts || "-"}<br/>err: ${fs.last_error || "none"}`;
+        function fmtHHMM(ts) {
+            const d = new Date(ts);
+            if (Number.isNaN(d.getTime())) return "";
+            return new Intl.DateTimeFormat("en-GB", {
+                timeZone: "Asia/Kolkata",
+                hour: "2-digit", minute: "2-digit", hour12: false
+            }).format(d);
+        }
 
-            const tbody = document.getElementById("tradesBody");
-            tbody.innerHTML = (s.closed_trades || []).slice().reverse().map(t =>
-                `<tr><td>${t.trade_id.slice(-3)}</td><td>${t.side}</td><td>${t.exit_reason}</td><td class="${t.net_pnl_inr >= 0 ? 'pos' : 'neg'}">${t.net_pnl_inr.toFixed(2)}</td></tr>`
-            ).join("");
+        function escapeHtml(s) {
+            return String(s)
+                .replaceAll("&", "&amp;")
+                .replaceAll("<", "&lt;")
+                .replaceAll(">", "&gt;")
+                .replaceAll('"', "&quot;");
+        }
 
-            const allBars = ((s.candles || {})[tf]) || [];
-            ctx.clearRect(0, 0, canvas.width, canvas.height);
-            if (!allBars.length) return;
+        function resizeCanvas() {
+            const rect = canvas.parentElement.getBoundingClientRect();
+            const dpr = window.devicePixelRatio || 1;
+            canvas.width = Math.max(1, Math.floor(rect.width * dpr));
+            canvas.height = Math.max(1, Math.floor(rect.height * dpr));
+            ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        }
 
-            const padRight = 82, padBottom = 28, padTop = 14;
-            const plotW = canvas.width - padRight;
-            const plotH = canvas.height - padTop - padBottom;
+        function getVisibleBars() {
+            const all = latestState?.candles?.[activeTf] || [];
+            if (!all.length) return { all: [], visible: [], startIdx: 0 };
+            const count = Math.max(20, Math.min(all.length, viewCount));
+            const maxOffset = Math.max(0, all.length - count);
+            viewOffset = Math.max(0, Math.min(maxOffset, viewOffset));
+            const endIdx = all.length - viewOffset;
+            const startIdx = Math.max(0, endIdx - count);
+            return { all, visible: all.slice(startIdx, endIdx), startIdx };
+        }
 
-            const endIdx = Math.max(1, allBars.length - panOffset);
-            const startIdx = Math.max(0, endIdx - viewCount);
-            const bars = allBars.slice(startIdx, endIdx);
+        function buildSessionSegments(visible, plot) {
+            if (!visible.length) return [];
+            const n = visible.length;
+            const step = (plot.right - plot.left) / n;
+            const segs = [];
+            let curKey = dateKeyIST(visible[0].time);
+            let startI = 0;
 
-            const prices = bars.flatMap(b => [b.low, b.high]);
-            const rawMin = Math.min(...prices), rawMax = Math.max(...prices);
-            const mid = (rawMin + rawMax) / 2;
-            const halfSpan = Math.max((rawMax - rawMin) / 2, 1) / priceZoom;
-            const minP = mid - halfSpan, maxP = mid + halfSpan;
-            const yOf = v => padTop + (1 - (v - minP) / (maxP - minP)) * plotH;
+            for (let i = 1; i <= n; i++) {
+                const key = i < n ? dateKeyIST(visible[i].time) : null;
+                if (key !== curKey) {
+                    const x1 = plot.left + startI * step;
+                    const x2 = plot.left + i * step;
+                    segs.push({
+                        dateKey: curKey,
+                        label: fmtDDMM(visible[startI].time),
+                        startIdx: startI,
+                        endIdx: i - 1,
+                        x1,
+                        x2
+                    });
+                    curKey = key;
+                    startI = i;
+                }
+            }
+            return segs;
+        }
 
-            ctx.font = "11px monospace";
-            ctx.textAlign = "left";
-            ctx.textBaseline = "middle";
-            for (let i = 0; i <= 5; i++) {
-                const val = minP + ((maxP - minP) * i) / 5;
-                const y = yOf(val);
-                ctx.strokeStyle = "#1e293b";
-                ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(plotW, y); ctx.stroke();
-                ctx.fillStyle = "#94a3b8";
-                ctx.fillText(val.toFixed(1), plotW + 6, y);
+        function parseZoneMap(srLevels, bufPts = 8) {
+            const d1 = [...(srLevels?.["1d"] || [])].map(Number).filter(Number.isFinite).sort((a, b) => a - b);
+            const zones = [];
+            if (d1.length >= 2) {
+                const lo = d1[0];
+                const hi = d1[d1.length - 1];
+                zones.push({ id: `S1_${lo}`, short: `S1 ${lo}`, price: lo, side: "SHORT", buf: bufPts });
+                for (let i = 1; i < d1.length - 1; i++) {
+                    zones.push({ id: `MID_${d1[i]}`, short: `MID ${d1[i]}`, price: d1[i], side: null, buf: bufPts * 0.5 });
+                }
+                zones.push({ id: `R1_${hi}`, short: `R1 ${hi}`, price: hi, side: "LONG", buf: bufPts });
+            }
+            return zones;
+        }
+
+        function isZoneLocked(zone, lockedZones = []) {
+            const set = new Set((lockedZones || []).map(String));
+            if (set.has(zone.id)) return true;
+            const pxStr = String(zone.price);
+            return [...set].some((z) => z.includes(pxStr));
+        }
+
+        function drawSessionZonesAndNonTradable(ctx, plot, yForPrice, segments, state) {
+            const zones = parseZoneMap(state?.sr_levels, state?.entry_buf_pts ?? 8);
+            const lockedZones = state?.locked_zones || [];
+            if (!zones.length || !segments.length) return;
+
+            ctx.save();
+            ctx.beginPath();
+            ctx.rect(plot.left, plot.top, plot.right - plot.left, plot.bottom - plot.top);
+            ctx.clip();
+
+            for (const seg of segments) {
+                const w = Math.max(4, seg.x2 - seg.x1);
+
+                // Session boundary divider
+                if (seg.startIdx > 0) {
+                    ctx.strokeStyle = "rgba(148, 163, 184, 0.35)";
+                    ctx.setLineDash([4, 4]);
+                    ctx.lineWidth = 1;
+                    ctx.beginPath();
+                    ctx.moveTo(seg.x1, plot.top);
+                    ctx.lineTo(seg.x1, plot.bottom);
+                    ctx.stroke();
+                    ctx.setLineDash([]);
+                }
+
+                // Draw S/R lines & non-tradable zone bands restricted to this session
+                for (const z of zones) {
+                    const y = yForPrice(z.price);
+                    if (!Number.isFinite(y) || y < plot.top - 25 || y > plot.bottom + 25) continue;
+
+                    const locked = isZoneLocked(z, lockedZones);
+                    const halfBand = Math.max(5, Math.abs(yForPrice(z.price + z.buf) - y));
+
+                    // Non-tradable zone fill
+                    ctx.fillStyle = locked
+                        ? "rgba(239, 68, 68, 0.16)"
+                        : "rgba(245, 158, 11, 0.08)";
+                    ctx.fillRect(seg.x1, y - halfBand, w, halfBand * 2);
+
+                    // S/R line restricted to session
+                    ctx.setLineDash([5, 4]);
+                    ctx.lineWidth = locked ? 1.6 : 1.25;
+                    ctx.strokeStyle = locked
+                        ? "rgba(248, 113, 113, 0.92)"
+                        : z.side === "LONG"
+                            ? "rgba(56, 189, 248, 0.85)"
+                            : z.side === "SHORT"
+                                ? "rgba(251, 191, 36, 0.85)"
+                                : "rgba(148, 163, 184, 0.65)";
+                    ctx.beginPath();
+                    ctx.moveTo(seg.x1, y);
+                    ctx.lineTo(seg.x2, y);
+                    ctx.stroke();
+                    ctx.setLineDash([]);
+
+                    // Label inside session segment
+                    const tag = locked
+                        ? `NON-TRADABLE (LOCKED) · ${z.short}`
+                        : `NON-TRADABLE ZONE · ${z.short}`;
+                    ctx.font = "600 10px ui-monospace, SFMono-Regular, Menlo, monospace";
+                    const tw = ctx.measureText(tag).width;
+                    if (w >= tw + 18) {
+                        const lx = seg.x2 - tw - 12;
+                        const ly = Math.max(plot.top + 12, Math.min(plot.bottom - 6, y - halfBand - 2));
+                        ctx.fillStyle = locked ? "rgba(127, 29, 29, 0.9)" : "rgba(15, 23, 42, 0.85)";
+                        ctx.fillRect(lx - 4, ly - 10, tw + 8, 13);
+                        ctx.fillStyle = locked ? "#fecaca" : "#fde68a";
+                        ctx.fillText(tag, lx, ly);
+                    }
+                }
             }
 
-            const drawSr = (arr, color, dash) => {
-                ctx.strokeStyle = color; ctx.setLineDash(dash);
-                (arr || []).forEach(lvl => {
-                    if (lvl < minP || lvl > maxP) return;
-                    const y = yOf(lvl);
-                    ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(plotW, y); ctx.stroke();
-                });
-                ctx.setLineDash([]);
-            };
-            drawSr(sr["1d"], "#38bdf8", [5, 4]);
-            drawSr(sr["1w"], "#f59e0b", [2, 4]);
+            ctx.restore();
+        }
 
-            const step = plotW / bars.length;
-            ctx.textAlign = "center";
-            ctx.textBaseline = "top";
-            bars.forEach((b, i) => {
-                const x = i * step + step * 0.5;
+        function updateOhlcHud(bar, idx) {
+            if (!bar) {
+                hud.innerHTML = `<span class="muted">Hover chart for OHLC</span>`;
+                return;
+            }
+            const dirClass = bar.close >= bar.open ? "up" : "dn";
+            const dateStr = `${fmtDDMM(bar.time)} ${fmtHHMM(bar.time)}`;
+            hud.innerHTML =
+                `<span class="tag">${escapeHtml(dateStr)}</span>` +
+                `<span class="tag">O</span><span class="${dirClass}">${Number(bar.open).toFixed(2)}</span> ` +
+                `<span class="tag">H</span><span class="${dirClass}">${Number(bar.high).toFixed(2)}</span> ` +
+                `<span class="tag">L</span><span class="${dirClass}">${Number(bar.low).toFixed(2)}</span> ` +
+                `<span class="tag">C</span><span class="${dirClass}">${Number(bar.close).toFixed(2)}</span> ` +
+                `<span class="tag">V</span><span>${Math.round(Number(bar.volume || 0))}</span>`;
+        }
+
+        function renderChart() {
+            resizeCanvas();
+            const width = canvas.parentElement.clientWidth;
+            const height = canvas.parentElement.clientHeight;
+            const plot = { left: 10, right: width - 74, top: 12, bottom: height - 30 };
+
+            ctx.clearRect(0, 0, width, height);
+            const { visible, startIdx } = getVisibleBars();
+            if (!visible.length) {
+                updateOhlcHud(null, -1);
+                return;
+            }
+
+            let minP = Infinity, maxP = -Infinity;
+            for (const b of visible) {
+                if (b.low < minP) minP = b.low;
+                if (b.high > maxP) maxP = b.high;
+            }
+            const midP = (minP + maxP) / 2;
+            const halfSpan = Math.max(10, ((maxP - minP) / 2) * 1.12 / priceScale);
+            const yMin = midP - halfSpan + priceShift;
+            const yMax = midP + halfSpan + priceShift;
+            const yForPrice = (p) => plot.top + ((yMax - p) / (yMax - yMin)) * (plot.bottom - plot.top);
+
+            // Horizontal grid + right-axis price labels
+            ctx.strokeStyle = "rgba(148, 163, 184, 0.12)";
+            ctx.lineWidth = 1;
+            ctx.font = "11px ui-monospace, SFMono-Regular, Menlo, monospace";
+            for (let i = 0; i <= 5; i++) {
+                const y = plot.top + (i / 5) * (plot.bottom - plot.top);
+                ctx.beginPath();
+                ctx.moveTo(plot.left, y);
+                ctx.lineTo(plot.right, y);
+                ctx.stroke();
+
+                const px = yMax - (i / 5) * (yMax - yMin);
+                ctx.fillStyle = "#94a3b8";
+                ctx.fillText(px.toFixed(1), plot.right + 6, y + 4);
+            }
+
+            // Session segments + session-restricted S/R & non-tradable zones
+            const segments = buildSessionSegments(visible, plot);
+            drawSessionZonesAndNonTradable(ctx, plot, yForPrice, segments, latestState);
+
+            // Candles
+            const step = (plot.right - plot.left) / visible.length;
+            const bodyW = Math.max(2, Math.min(11, step * 0.65));
+            for (let i = 0; i < visible.length; i++) {
+                const b = visible[i];
+                const x = plot.left + (i + 0.5) * step;
+                const yO = yForPrice(b.open);
+                const yC = yForPrice(b.close);
+                const yH = yForPrice(b.high);
+                const yL = yForPrice(b.low);
                 const up = b.close >= b.open;
-                ctx.strokeStyle = up ? "#34d399" : "#f87171";
-                ctx.beginPath(); ctx.moveTo(x, yOf(b.low)); ctx.lineTo(x, yOf(b.high)); ctx.stroke();
-                const top = Math.min(yOf(b.open), yOf(b.close));
-                const h = Math.max(Math.abs(yOf(b.close) - yOf(b.open)), 2);
-                ctx.fillStyle = up ? "#34d399" : "#f87171";
-                ctx.fillRect(x - Math.max(step * 0.3, 1.5), top, Math.max(step * 0.6, 3), h);
+                const col = up ? "#22c55e" : "#ef4444";
 
-                if (i % Math.max(1, Math.floor(bars.length / 6)) === 0) {
-                    ctx.fillStyle = "#94a3b8";
-                    ctx.fillText(String(b.time).slice(11, 16), x, padTop + plotH + 6);
-                }
-            });
+                ctx.strokeStyle = col;
+                ctx.lineWidth = 1.1;
+                ctx.beginPath();
+                ctx.moveTo(x, yH);
+                ctx.lineTo(x, yL);
+                ctx.stroke();
 
-            (s.closed_trades || []).forEach(t => {
-                const idx = bars.findIndex(b => b.time.slice(0, 16) === t.entry_ts.slice(0, 16));
-                if (idx >= 0 && t.entry_fill_px >= minP && t.entry_fill_px <= maxP) {
-                    ctx.fillStyle = t.side === "LONG" ? "#22c55e" : "#ef4444";
-                    ctx.beginPath(); ctx.arc(idx * step + step * 0.5, yOf(t.entry_fill_px), 5, 0, Math.PI * 2); ctx.fill();
-                }
-            });
+                ctx.fillStyle = col;
+                const topY = Math.min(yO, yC);
+                const h = Math.max(1.5, Math.abs(yC - yO));
+                ctx.fillRect(x - bodyW / 2, topY, bodyW, h);
+            }
+
+            // X-axis ticks: DD/MM at session start, HH:MM otherwise
+            const sessionStarts = new Set(segments.map((s) => s.startIdx));
+            const tickEvery = Math.max(1, Math.floor(visible.length / 7));
+            ctx.font = "11px ui-monospace, SFMono-Regular, Menlo, monospace";
+            for (let i = 0; i < visible.length; i++) {
+                const isStart = sessionStarts.has(i);
+                if (!isStart && i % tickEvery !== 0) continue;
+                const x = plot.left + (i + 0.5) * step;
+                const lbl = isStart ? fmtDDMM(visible[i].time) : fmtHHMM(visible[i].time);
+                ctx.fillStyle = isStart ? "#38bdf8" : "#94a3b8";
+                ctx.fillText(lbl, x - 16, plot.bottom + 18);
+            }
+
+            // Crosshair + dynamic OHLC HUD
+            if (pointerPos && pointerPos.x >= plot.left && pointerPos.x <= plot.right && pointerPos.y >= plot.top && pointerPos.y <= plot.bottom) {
+                const idx = Math.max(0, Math.min(visible.length - 1, Math.floor((pointerPos.x - plot.left) / step)));
+                const snapX = plot.left + (idx + 0.5) * step;
+                const snapY = pointerPos.y;
+                const hoverPrice = yMax - ((snapY - plot.top) / (plot.bottom - plot.top)) * (yMax - yMin);
+
+                ctx.save();
+                ctx.setLineDash([4, 4]);
+                ctx.strokeStyle = "rgba(226, 232, 240, 0.55)";
+                ctx.lineWidth = 1;
+                ctx.beginPath();
+                ctx.moveTo(snapX, plot.top);
+                ctx.lineTo(snapX, plot.bottom);
+                ctx.moveTo(plot.left, snapY);
+                ctx.lineTo(plot.right, snapY);
+                ctx.stroke();
+                ctx.restore();
+
+                // Price pill on right axis
+                ctx.fillStyle = "#1e293b";
+                ctx.fillRect(plot.right + 2, snapY - 10, 70, 20);
+                ctx.strokeStyle = "#38bdf8";
+                ctx.strokeRect(plot.right + 2, snapY - 10, 70, 20);
+                ctx.fillStyle = "#f8fafc";
+                ctx.fillText(hoverPrice.toFixed(1), plot.right + 6, snapY + 4);
+
+                updateOhlcHud(visible[idx], startIdx + idx);
+            } else {
+                updateOhlcHud(visible[visible.length - 1], startIdx + visible.length - 1);
+            }
         }
 
-        async function poll() {
+        function renderZonePanel(state) {
+            const host = document.getElementById("session-zone-panel");
+            if (!host || !state) return;
+            const locked = state.locked_zones || [];
+            const rem = Number(state.loss_cap_remaining_inr ?? ((state.realized_pnl_inr || 0) - (state.loss_cap_inr || -3750)));
+            const blocked = Boolean(state.headroom_blocks_entry);
+
+            const chips = locked.length
+                ? locked.map((z) => `<span class="lock-chip">LOCKED · ${escapeHtml(z)}</span>`).join("")
+                : `<span class="lock-chip lock-chip--clear">None locked</span>`;
+
+            const pillCls = blocked ? "headroom-pill--blocked" : "headroom-pill--ok";
+            const pillTxt = Number.isFinite(rem)
+                ? `${blocked ? "BLOCKED" : "OK"} · ₹${rem.toFixed(0)} buffer`
+                : "Buffer N/A";
+
+            host.innerHTML = `
+        <div class="zone-panel-header">
+          <span>Session Zone Locks</span>
+          <span class="headroom-pill ${pillCls}">${pillTxt}</span>
+        </div>
+        <div class="lock-chips">${chips}</div>
+      `;
+        }
+
+        function renderDashboard(state) {
+            latestState = state;
+            document.getElementById("kpi-mode").textContent = state.mode || "-";
+            document.getElementById("kpi-px").textContent = state.last_px != null ? Number(state.last_px).toFixed(1) : "-";
+            document.getElementById("kpi-pnl").textContent = `₹${Number(state.total_pnl_inr || 0).toFixed(2)}`;
+            document.getElementById("kpi-cap").textContent = `₹${Number(state.loss_cap_inr || -3750).toFixed(0)}`;
+            document.getElementById("kpi-trades").textContent = `${state.trades_today ?? 0}/${state.daily_trades_cap ?? 5}`;
+            const rv = state.rvol_sources || {};
+            document.getElementById("kpi-rvol").textContent = `${rv.futures ?? 0}/${rv.missing ?? 0}`;
+            document.getElementById("kpi-key").textContent = state.feed_status?.instrument_key || "-";
+
+            const sr = state.sr_levels || {};
+            document.getElementById("sr-info").innerHTML =
+                `1d: ${(sr["1d"] || []).join(", ") || "-"}<br>1w: ${(sr["1w"] || []).join(", ") || "-"}`;
+
+            const pos = state.open_position;
+            document.getElementById("pos-info").textContent = pos
+                ? `${pos.side} ${pos.zone} @ ${pos.entry_fill_px} (SL ${pos.stop_px})`
+                : "None";
+
+            const fs = state.feed_status || {};
+            document.getElementById("feed-info").innerHTML =
+                `poll: ${fs.poll_seconds ?? "-"}s | errors: ${fs.poll_errors ?? 0}<br>` +
+                `last bar: ${fs.last_bar_ts || "-"}<br>err: ${fs.last_error || "none"}`;
+
+            renderZonePanel(state);
+
+            const trades = state.closed_trades || [];
+            const tbody = document.getElementById("trades-body");
+            if (!trades.length) {
+                tbody.innerHTML = `<tr><td colspan="4" class="muted">No trades</td></tr>`;
+            } else {
+                tbody.innerHTML = trades.slice().reverse().map((t) =>
+                    `<tr><td>${escapeHtml(t.trade_id)}</td><td>${escapeHtml(t.side)}</td><td>${escapeHtml(t.exit_reason)}</td><td>${Number(t.net_pnl_inr).toFixed(0)}</td></tr>`
+                ).join("");
+            }
+
+            renderChart();
+        }
+
+        canvas.addEventListener("mousemove", (e) => {
+            const rect = canvas.getBoundingClientRect();
+            pointerPos = { x: e.clientX - rect.left, y: e.clientY - rect.top };
+
+            if (dragMode === "pan") {
+                const all = latestState?.candles?.[activeTf] || [];
+                const step = Math.max(1, (rect.width - 84) / Math.max(1, viewCount));
+                const deltaBars = Math.round((e.clientX - dragStartX) / step);
+                viewOffset = Math.max(0, Math.min(Math.max(0, all.length - viewCount), dragStartOffset + deltaBars));
+            } else if (dragMode === "price") {
+                const dy = e.clientY - dragStartY;
+                priceShift = dragStartShift + dy * 0.8;
+            }
+            renderChart();
+        });
+
+        canvas.addEventListener("mouseleave", () => {
+            pointerPos = null;
+            dragMode = null;
+            renderChart();
+        });
+
+        canvas.addEventListener("mousedown", (e) => {
+            const rect = canvas.getBoundingClientRect();
+            const x = e.clientX - rect.left;
+            dragStartX = e.clientX;
+            dragStartY = e.clientY;
+            if (x > rect.width - 74) {
+                dragMode = "price";
+                dragStartShift = priceShift;
+            } else {
+                dragMode = "pan";
+                dragStartOffset = viewOffset;
+            }
+        });
+
+        window.addEventListener("mouseup", () => { dragMode = null; });
+
+        canvas.addEventListener("wheel", (e) => {
+            e.preventDefault();
+            viewCount = Math.max(25, Math.min(400, viewCount + (e.deltaY > 0 ? 15 : -15)));
+            renderChart();
+        }, { passive: false });
+
+        canvas.addEventListener("dblclick", () => {
+            viewCount = 140;
+            viewOffset = 0;
+            priceScale = 1.0;
+            priceShift = 0.0;
+            renderChart();
+        });
+
+        document.querySelectorAll(".tf-btn").forEach((btn) => {
+            btn.addEventListener("click", () => {
+                activeTf = btn.dataset.tf;
+                document.querySelectorAll(".tf-btn").forEach((b) => b.classList.toggle("active", b === btn));
+                viewOffset = 0;
+                renderChart();
+            });
+        });
+
+        async function pollState() {
             try {
-                const r = await fetch("/api/state", { cache: "no-store" });
-                if (r.ok) draw(await r.json());
+                const res = await fetch("/api/state", { cache: "no-store" });
+                if (!res.ok) return;
+                const data = await res.json();
+                renderDashboard(data);
             } catch (_) { }
-            setTimeout(poll, 1500);
         }
-        poll();
+
+        window.addEventListener("resize", renderChart);
+        pollState();
+        setInterval(pollState, 3000);
     </script>
 </body>
 

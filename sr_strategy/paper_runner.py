@@ -43,6 +43,32 @@ def _parse_ist_timestamp(ts_raw: str) -> datetime:
     return dt.astimezone(IST)
 
 
+def build_dashboard_state(engine: "PaperEngine", payload: dict[str, Any]) -> dict[str, Any]:
+    """Attach zone-lock metadata and loss-cap headroom fields for the dashboard."""
+    realized = float(payload.get("realized_pnl_inr", getattr(engine, "realized_pnl_inr", 0.0)) or 0.0)
+    loss_cap = float(payload.get("loss_cap_inr", engine._loss_cap_inr()))
+    qty = float(payload.get("qty", getattr(engine.cfg, "qty", 65)) or 65)
+    stop_pts = float(getattr(engine.cfg, "stop_pts", 25.0))
+    max_spread_pts = float(getattr(engine.cfg, "max_spread_pts", 3.0))
+    est_fees = float(engine._est_fees_inr())
+
+    worst_case_loss = qty * (stop_pts + max_spread_pts * 0.5) + est_fees
+    remaining_headroom = realized - loss_cap
+
+    locked_raw = getattr(engine, "locked_zones", None)
+    if locked_raw is None:
+        locked_raw = payload.get("locked_zones") or []
+    locked_zones = sorted({str(z).strip() for z in locked_raw if str(z).strip()})
+
+    enriched = dict(payload)
+    enriched["locked_zones"] = locked_zones
+    enriched["entry_buf_pts"] = float(getattr(engine.cfg, "buf_pts", 8.0))
+    enriched["worst_case_loss_inr"] = round(worst_case_loss, 2)
+    enriched["loss_cap_remaining_inr"] = round(remaining_headroom, 2)
+    enriched["headroom_blocks_entry"] = remaining_headroom < worst_case_loss
+    return enriched
+
+
 @dataclass
 class Position:
     trade_id: str
@@ -86,11 +112,12 @@ class EngineConfig:
     min_sr_band_pts: float = 20.0
     entry_cutoff: str = "15:00"
     hard_entry_cutoff: str = "09:45"
-    allow_opening_bell: bool = True
+    allow_opening_bell: bool = False
     square_off: str = "15:14"
     dashboard_port: int = 8765
     non_interactive: bool = True
     freeze_sr_on_seed: bool = False
+    restore_same_day_state: bool = True
     replay_csv: Path | None = None
     replay_seed_bars: int = 0
     replay_spread: float = 1.0
@@ -159,6 +186,8 @@ class PaperEngine:
         self.cfg.out_dir.mkdir(parents=True, exist_ok=True)
         self.state_path = self.cfg.out_dir / "live_state.json"
         self.trades_csv = self.cfg.out_dir / "paper_fut_trades.csv"
+        self.sr_history_path = self.cfg.out_dir / "sr_levels_history.json"
+        self.post_close_log_path = self.cfg.out_dir / "post_close_bars.jsonl"
         self.agg = CandleAggregator()
         self.lock = threading.Lock()
 
@@ -173,6 +202,7 @@ class PaperEngine:
         self.realized_pnl_inr = 0.0
         self.unrealized_pnl_inr = 0.0
         self.sr_levels: dict[str, list[float]] = {"1d": [], "1w": []}
+        self.sr_levels_by_session: dict[str, dict[str, Any]] = {}
         self.last_tick_ts: str | None = None
         self.last_px: float | None = None
         self.rvol_sources = {"futures": 0, "spot_proxy": 0, "missing": 0}
@@ -182,11 +212,127 @@ class PaperEngine:
             "poll_errors": 0,
             "last_error": None,
             "last_bar_ts": None,
+            "last_bar_mode": None,
+            "restored_from_state": False,
         }
         self._trade_seq = 0
+        self._load_sr_history()
         self._ensure_csv()
         self.seed_from_csv()
+        if self.cfg.restore_same_day_state and self.cfg.replay_csv is None:
+            self._restore_same_day_state()
         self.flush_state()
+
+    def _restore_same_day_state(self) -> None:
+        """Restore same-day realized PnL, locked zones, trade counts, and loss-cap halt."""
+        today_ist = datetime.now(IST).strftime("%Y-%m-%d")
+        restored = False
+
+        if self.state_path.exists():
+            try:
+                saved = json.loads(self.state_path.read_text(encoding="utf-8"))
+                if isinstance(saved, dict) and saved.get("session_date") == today_ist:
+                    self.session_date = today_ist
+                    self.realized_pnl_inr = float(saved.get("realized_pnl_inr") or 0.0)
+                    locked = saved.get("locked_zones") or []
+                    self.locked_zones = {str(z).strip() for z in locked if str(z).strip()}
+                    saved_trades = saved.get("closed_trades") or []
+                    if isinstance(saved_trades, list):
+                        self.closed_trades = [
+                            t for t in saved_trades if t.get("session_date") == today_ist
+                        ]
+                        self._trade_seq = len(self.closed_trades)
+                        counts: dict[str, int] = {}
+                        last_exit_str: str | None = None
+                        for t in self.closed_trades:
+                            z = str(t.get("zone") or "").strip()
+                            if z:
+                                counts[z] = counts.get(z, 0) + 1
+                            if t.get("exit_ts"):
+                                last_exit_str = str(t["exit_ts"])
+                        self.zone_counts = counts
+                        if last_exit_str:
+                            try:
+                                self.last_exit_dt = _parse_ist_timestamp(last_exit_str)
+                            except Exception:
+                                pass
+                    if saved.get("mode") == "HALTED_LOSS_CAP":
+                        self.mode = "HALTED_LOSS_CAP"
+                    restored = True
+            except Exception:
+                restored = False
+
+        if not restored and self.trades_csv.exists():
+            try:
+                with self.trades_csv.open(encoding="utf-8") as f:
+                    rows = [r for r in csv.DictReader(f) if r.get("session_date") == today_ist]
+                if rows:
+                    self.session_date = today_ist
+                    self.closed_trades = rows
+                    self._trade_seq = len(rows)
+                    self.realized_pnl_inr = float(rows[-1].get("daily_cum_pnl_inr") or 0.0)
+                    counts = {}
+                    locked_set: set[str] = set()
+                    for r in rows:
+                        z = str(r.get("zone") or "").strip()
+                        if z:
+                            counts[z] = counts.get(z, 0) + 1
+                            if r.get("exit_reason") in ("TRAIL", "STOP"):
+                                locked_set.add(z)
+                    self.zone_counts = counts
+                    self.locked_zones = locked_set
+                    if self.realized_pnl_inr <= self._loss_cap_inr():
+                        self.mode = "HALTED_LOSS_CAP"
+                    restored = True
+            except Exception:
+                restored = False
+
+        self.feed_status["restored_from_state"] = restored
+
+    def append_post_close_log(self, entry: dict[str, Any]) -> None:
+        """Append a JSONL record for post-close or flat-tick observations."""
+        record = {"logged_at": datetime.now(IST).isoformat(), **entry}
+        with self.lock:
+            with self.post_close_log_path.open("a", encoding="utf-8") as f:
+                f.write(json.dumps(record) + "\n")
+
+    def _load_sr_history(self) -> None:
+        if not self.sr_history_path.exists():
+            return
+        try:
+            data = json.loads(self.sr_history_path.read_text(encoding="utf-8"))
+            if isinstance(data, dict):
+                self.sr_levels_by_session = data
+        except Exception:
+            self.sr_levels_by_session = {}
+
+    def _write_json_atomic(self, target_path: Path, payload: dict[str, Any]) -> None:
+        encoded = json.dumps(payload, indent=2)
+        tmp = target_path.with_suffix(target_path.suffix + ".tmp")
+        tmp.write_text(encoded, encoding="utf-8")
+        for attempt in range(6):
+            try:
+                os.replace(tmp, target_path)
+                break
+            except PermissionError:
+                if attempt == 5:
+                    target_path.write_text(encoded, encoding="utf-8")
+                    if tmp.exists():
+                        try:
+                            tmp.unlink()
+                        except OSError:
+                            pass
+                else:
+                    time.sleep(0.05 * (attempt + 1))
+
+    def _record_sr_session(self, session_date: str, source: str) -> None:
+        self.sr_levels_by_session[session_date] = {
+            "1d": list(self.sr_levels.get("1d") or []),
+            "1w": list(self.sr_levels.get("1w") or []),
+            "source": source,
+            "updated_at": datetime.now(IST).isoformat(),
+        }
+        self._write_json_atomic(self.sr_history_path, self.sr_levels_by_session)
 
     def _ensure_csv(self) -> None:
         if not self.trades_csv.exists():
@@ -207,7 +353,9 @@ class PaperEngine:
         max_seed = self.cfg.replay_seed_bars if self.cfg.replay_seed_bars > 0 else None
 
         closes: list[float] = []
+        closes_by_day: dict[str, list[float]] = {}
         seeded_bars = 0
+        last_dt: datetime | None = None
         with source_csv.open(encoding="utf-8") as f:
             reader = csv.DictReader(f)
             for row in reader:
@@ -217,6 +365,7 @@ class PaperEngine:
                 if not ts_raw:
                     continue
                 dt = _parse_ist_timestamp(ts_raw)
+                last_dt = dt
                 vol = float(row.get("volume") or 0.0)
                 if vol > 0:
                     self.rvol_sources["futures"] += 1
@@ -234,9 +383,23 @@ class PaperEngine:
                 l = float(row.get("low") or px)
                 self.agg.push_1m(dt, o, h, l, px, vol)
                 closes.append(px)
+                closes_by_day.setdefault(dt.strftime("%Y-%m-%d"), []).append(px)
                 self.last_px = px
                 self.last_tick_ts = dt.isoformat()
                 seeded_bars += 1
+
+        for day_key, day_closes in closes_by_day.items():
+            if len(day_closes) >= 20:
+                d_hi, d_lo = max(day_closes), min(day_closes)
+                if (d_hi - d_lo) >= max(self.cfg.min_sr_band_pts, 1.0):
+                    self.sr_levels_by_session[day_key] = {
+                        "1d": [round(d_lo, 2), round((d_hi + d_lo) / 2, 2), round(d_hi, 2)],
+                        "1w": [round(min(closes) * 0.992, 2), round(max(closes) * 1.008, 2)],
+                        "source": "seed_day",
+                        "updated_at": datetime.now(IST).isoformat(),
+                    }
+        if self.sr_levels_by_session:
+            self._write_json_atomic(self.sr_history_path, self.sr_levels_by_session)
 
         if closes and len(closes) >= 20:
             hi, lo = max(closes[-240:]), min(closes[-240:])
@@ -245,6 +408,8 @@ class PaperEngine:
                     "1d": [round(lo, 2), round((hi + lo) / 2, 2), round(hi, 2)],
                     "1w": [round(min(closes) * 0.992, 2), round(max(closes) * 1.008, 2)],
                 }
+                seed_day = last_dt.strftime("%Y-%m-%d") if last_dt else self.session_date
+                self._record_sr_session(seed_day, "seed")
         if seeded_bars == 0:
             self.set_kill_switch("Awaiting live OHLC bars (CSV has no close/price column)")
         elif self.rvol_sources["futures"] == 0:
@@ -299,6 +464,9 @@ class PaperEngine:
                             "1d": [round(lo, 2), round((hi + lo) / 2, 2), round(hi, 2)],
                             "1w": [round(lo * 0.992, 2), round(hi * 1.008, 2)],
                         }
+                        self._record_sr_session(self.session_date, "live_1m")
+            elif self.sr_levels.get("1d") and self.session_date not in self.sr_levels_by_session:
+                self._record_sr_session(self.session_date, "carried_1d")
 
             if src == "missing":
                 self.set_kill_switch("Live futures volume missing on bar")
@@ -394,7 +562,7 @@ class PaperEngine:
             if t_now > self._parse_hhmm(self.cfg.entry_cutoff):
                 self.flush_state()
                 return
-            if t_now >= self._parse_hhmm(self.cfg.hard_entry_cutoff) and not self.cfg.allow_opening_bell:
+            if t_now < self._parse_hhmm(self.cfg.hard_entry_cutoff) and not self.cfg.allow_opening_bell:
                 self.flush_state()
                 return
 
@@ -518,6 +686,7 @@ class PaperEngine:
             "locked_zones": sorted(self.locked_zones),
             "rvol_sources": self.rvol_sources,
             "sr_levels": self.sr_levels,
+            "sr_levels_by_session": self.sr_levels_by_session,
             "feed_status": self.feed_status,
             "open_position": asdict(self.open_position) if self.open_position else None,
             "closed_trades": self.closed_trades[-50:],
@@ -528,6 +697,7 @@ class PaperEngine:
                 "1h": self.agg.bars_1h[-200:],
             },
         }
+        payload = build_dashboard_state(self, payload)
         encoded = json.dumps(payload)
         tmp = self.state_path.with_suffix(".json.tmp")
         tmp.write_text(encoded, encoding="utf-8")
@@ -584,6 +754,7 @@ def run_csv_replay(
         v = float(row.get("volume") or 0.0)
 
         engine.feed_status["last_bar_ts"] = dt.isoformat()
+        engine.feed_status["last_bar_mode"] = "replay"
         engine.on_bar(dt, o, h, l, c, v, spread=spread)
         replayed += 1
 
@@ -621,6 +792,7 @@ class UpstoxFuturesFeed:
         self._stop_event = threading.Event()
         self._thread: threading.Thread | None = None
         self._last_bar_ts: str | None = None
+        self._last_logged_post_close_key: str | None = None
         self._prev_quote_vol: float | None = None
         self._pending_bar_vol: float = 0.0
         self._session = requests.Session()
@@ -700,20 +872,24 @@ class UpstoxFuturesFeed:
 
         return dt, o or c, max(h, c), min(l or c, c), c, v, has_live_ohlc
 
-    def _sync_status(self) -> None:
+    def _sync_status(self, bar_mode: str | None = None) -> None:
+        prev_mode = self.engine.feed_status.get("last_bar_mode")
+        restored = bool(self.engine.feed_status.get("restored_from_state", False))
         self.engine.feed_status = {
             "instrument_key": self.instrument_key,
             "poll_seconds": self.poll_seconds,
             "poll_errors": self.poll_errors,
             "last_error": self.last_error,
             "last_bar_ts": self._last_bar_ts,
+            "last_bar_mode": bar_mode if bar_mode is not None else prev_mode,
+            "restored_from_state": restored,
         }
 
     def poll_once(self) -> None:
         if not self.token:
             with self.engine.lock:
                 self.last_error = "Missing UPSTOX_PAPER_TOKEN / token"
-                self._sync_status()
+                self._sync_status("no_token")
                 self.engine.set_kill_switch("Missing UPSTOX_PAPER_TOKEN / token (observe-only)")
                 self.engine.flush_state()
             return
@@ -738,14 +914,25 @@ class UpstoxFuturesFeed:
             now_ist = datetime.now(IST)
             bar_dt = now_ist.replace(second=0, microsecond=0)
             bar_key = bar_dt.strftime("%Y-%m-%dT%H:%M")
+            is_post_close = now_ist.time() > self.engine._parse_hhmm(self.engine.cfg.square_off)
 
             if quote_vol <= 0 and v <= 0:
+                self._last_bar_ts = bar_key
+                if is_post_close and self._last_logged_post_close_key != bar_key:
+                    self._last_logged_post_close_key = bar_key
+                    self.engine.append_post_close_log({
+                        "bar_key": bar_key,
+                        "px": c,
+                        "quote_vol": quote_vol,
+                        "spread": spread,
+                        "reason": "post_close_zero_volume",
+                    })
                 with self.engine.lock:
                     self.engine.rvol_sources["missing"] = self.engine.rvol_sources.get("missing", 0) + 1
                     self.engine.last_px = c
                     self.engine.last_tick_ts = now_ist.isoformat()
                     self.last_error = "Upstox quote volume == 0"
-                    self._sync_status()
+                    self._sync_status("post_close_observe" if is_post_close else "zero_vol_observe")
                     self.engine.set_kill_switch("Upstox futures volume == 0 (observe-only)")
                     self.engine.flush_state()
                 return
@@ -753,11 +940,12 @@ class UpstoxFuturesFeed:
             if v <= 0 and quote_vol > 0:
                 if self._prev_quote_vol is None:
                     self._prev_quote_vol = quote_vol
+                    self._last_bar_ts = bar_key
                     with self.engine.lock:
                         self.engine.last_px = c
                         self.engine.last_tick_ts = now_ist.isoformat()
                         self.last_error = None
-                        self._sync_status()
+                        self._sync_status("post_close_observe" if is_post_close else "baseline_tick")
                         self.engine.flush_state()
                     return
                 delta = max(0.0, quote_vol - self._prev_quote_vol)
@@ -766,14 +954,35 @@ class UpstoxFuturesFeed:
                 v = self._pending_bar_vol
 
             self.last_error = None
+            if is_post_close and v <= 0:
+                self._last_bar_ts = bar_key
+                if self._last_logged_post_close_key != bar_key:
+                    self._last_logged_post_close_key = bar_key
+                    self.engine.append_post_close_log({
+                        "bar_key": bar_key,
+                        "open": o,
+                        "high": h,
+                        "low": l,
+                        "close": c,
+                        "quote_vol": quote_vol,
+                        "spread": spread,
+                        "reason": "post_close_flat_delta",
+                    })
+                with self.engine.lock:
+                    self.engine.last_px = c
+                    self.engine.last_tick_ts = now_ist.isoformat()
+                    self._sync_status("post_close_observe")
+                    self.engine.flush_state()
+                return
+
             if bar_key != self._last_bar_ts and v > 0:
                 self._last_bar_ts = bar_key
                 self._pending_bar_vol = 0.0
-                self._sync_status()
+                self._sync_status("live_bar")
                 self.engine.on_bar(bar_dt, o, h, l, c, v, spread=spread)
             else:
                 with self.engine.lock:
-                    self._sync_status()
+                    self._sync_status("post_close_observe" if is_post_close else "tick_update")
                     self.engine.last_px = c
                     self.engine.last_tick_ts = now_ist.isoformat()
                     self.engine.flush_state()
@@ -782,7 +991,7 @@ class UpstoxFuturesFeed:
             self.poll_errors += 1
             self.last_error = f"HTTP {status} on Upstox feed"
             with self.engine.lock:
-                self._sync_status()
+                self._sync_status("http_error")
                 if status in (401, 403):
                     self.engine.set_kill_switch("Upstox token expired/unauthorized (observe-only)")
                 self.engine.flush_state()
@@ -790,7 +999,7 @@ class UpstoxFuturesFeed:
             self.poll_errors += 1
             self.last_error = str(exc)[:180]
             with self.engine.lock:
-                self._sync_status()
+                self._sync_status("poll_error")
                 self.engine.flush_state()
 
     def start(self) -> None:
@@ -815,7 +1024,10 @@ def start_dashboard(engine: PaperEngine, port: int, html_path: Path) -> Threadin
         def do_GET(self) -> None:
             path = urlparse(self.path).path
             if path == "/api/state":
-                data = engine.state_path.read_bytes() if engine.state_path.exists() else b"{}"
+                if engine.state_path.exists():
+                    data = engine.state_path.read_bytes()
+                else:
+                    data = json.dumps(build_dashboard_state(engine, {})).encode("utf-8")
                 self.send_response(200)
                 self.send_header("Content-Type", "application/json; charset=utf-8")
                 self.send_header("Cache-Control", "no-store")
@@ -862,10 +1074,11 @@ def main() -> None:
     ap.add_argument("--max-spread-pts", type=float, default=3.0)
     ap.add_argument("--min-sr-band-pts", type=float, default=20.0)
     ap.add_argument("--entry-cutoff", default="15:00")
-    ap.add_argument("--hard-entry-cutoff", default="09:45")
+    ap.add_argument("--hard-entry-cutoff", dest="hard_entry_cutoff", default="09:45")
     ap.add_argument("--square-off", default="15:14")
     ap.add_argument("--dashboard-port", type=int, default=8765)
     ap.add_argument("--non-interactive", action="store_true")
+    ap.add_argument("--no-restore-state", action="store_true")
     ap.add_argument("--replay-csv", type=Path, default=None)
     ap.add_argument("--replay-seed-bars", type=int, default=0)
     ap.add_argument("--replay-spread", type=float, default=1.0)
@@ -900,6 +1113,7 @@ def main() -> None:
         square_off=args.square_off,
         dashboard_port=args.dashboard_port,
         non_interactive=args.non_interactive,
+        restore_same_day_state=not args.no_restore_state,
         replay_csv=replay_path,
         replay_seed_bars=args.replay_seed_bars,
         replay_spread=args.replay_spread,
@@ -946,7 +1160,8 @@ def main() -> None:
 
     print(
         f"[PAPER] Dashboard=http://127.0.0.1:{cfg.dashboard_port} | "
-        f"fut_key={cfg.fut_key} | mode={engine.mode}"
+        f"fut_key={cfg.fut_key} | mode={engine.mode} | "
+        f"restored={engine.feed_status.get('restored_from_state')}"
     )
 
     try:
