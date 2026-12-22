@@ -1,0 +1,26 @@
+{
+  "promoted_preset": "05_prod_defaults_buf8_tgt70",
+  "args": [
+    "--buf-pts",
+    "8",
+    "--stop-pts",
+    "25",
+    "--target-pts",
+    "70",
+    "--trail-activation-pts",
+    "40",
+    "--trail-offset-pts",
+    "15"
+  ],
+  "guardrails": {
+    "min_sr_band_pts": 20,
+    "cooldown_minutes": 10,
+    "max_trades_per_zone": 2,
+    "daily_trades_cap": 5,
+    "daily_loss_cap_pct": 1.5,
+    "replay_freeze_sr": true
+  },
+  "sample_sessions": 20,
+  "sample_runs": 80,
+  "net_pnl_inr": 10009.0
+}

@@ -1,0 +1,2 @@
+session_date,trade_id,side,zone,entry_ts,exit_ts,entry_signal_px,entry_fill_px,exit_signal_px,exit_fill_px,qty,rvol_fut,rvol_source,spread_at_entry,slippage_pts,exit_reason,gross_pnl_inr,est_fees_inr,net_pnl_inr,daily_cum_pnl_inr,daily_loss_cap_hit
+2026-11-27,P1-2026-11-27-01,SHORT,S1_25910.0,2026-11-27T10:23:00+05:30,2026-11-27T10:32:00+05:30,25900.0,25899.5,25872.1,25872.6,65,3.272,futures,1.0,1.0,TRAIL,1748.5,145.0,1603.5,1603.5,False

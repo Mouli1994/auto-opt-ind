@@ -1,0 +1,41 @@
+{
+  "candidate_name": "shadow_long_only_05",
+  "status": "shadow_only_not_promoted",
+  "baseline_preset": "05_prod_defaults_buf8_tgt70",
+  "args": [
+    "--buf-pts",
+    "8",
+    "--stop-pts",
+    "25",
+    "--target-pts",
+    "70",
+    "--trail-activation-pts",
+    "40",
+    "--trail-offset-pts",
+    "15"
+  ],
+  "shadow_policy": {
+    "allowed_sides": [
+      "LONG"
+    ],
+    "block_shorts_in_live_execution": false,
+    "keep_rvol_tail_filter": false,
+    "promotion_gate": "Out-of-sample positive SHORT expectancy or >=2-3 weeks live shadow confirmation"
+  },
+  "guardrails": {
+    "min_sr_band_pts": 20,
+    "cooldown_minutes": 10,
+    "max_trades_per_zone": 2,
+    "daily_trades_cap": 5,
+    "daily_loss_cap_pct": 1.5,
+    "replay_freeze_sr": true
+  },
+  "backtest_evidence": {
+    "sessions": 20,
+    "runs": 80,
+    "baseline_net_pnl_inr": 10009.0,
+    "long_only_trades": 38,
+    "long_only_net_pnl_inr": 34634.0,
+    "short_drag_inr": -39045.0
+  }
+}

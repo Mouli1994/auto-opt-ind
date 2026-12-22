@@ -36,6 +36,13 @@ def load_dotenv_if_present(env_path: Path) -> None:
             os.environ[key] = val
 
 
+def _parse_ist_timestamp(ts_raw: str) -> datetime:
+    dt = datetime.fromisoformat(ts_raw)
+    if dt.tzinfo is None:
+        return dt.replace(tzinfo=IST)
+    return dt.astimezone(IST)
+
+
 @dataclass
 class Position:
     trade_id: str
@@ -83,6 +90,12 @@ class EngineConfig:
     square_off: str = "15:14"
     dashboard_port: int = 8765
     non_interactive: bool = True
+    freeze_sr_on_seed: bool = False
+    replay_csv: Path | None = None
+    replay_seed_bars: int = 0
+    replay_spread: float = 1.0
+    replay_delay_ms: float = 0.0
+    no_dashboard: bool = False
 
 
 class CandleAggregator:
@@ -187,18 +200,23 @@ class PaperEngine:
                 ])
 
     def seed_from_csv(self) -> None:
-        if not self.cfg.fut_csv.exists():
+        source_csv = self.cfg.replay_csv if self.cfg.replay_csv is not None else self.cfg.fut_csv
+        if not source_csv.exists():
             self.set_kill_switch("Missing stitched futures CSV")
             return
+        max_seed = self.cfg.replay_seed_bars if self.cfg.replay_seed_bars > 0 else None
+
         closes: list[float] = []
         seeded_bars = 0
-        with self.cfg.fut_csv.open(encoding="utf-8") as f:
+        with source_csv.open(encoding="utf-8") as f:
             reader = csv.DictReader(f)
             for row in reader:
+                if max_seed is not None and seeded_bars >= max_seed:
+                    break
                 ts_raw = (row.get("timestamp") or "").strip()
                 if not ts_raw:
                     continue
-                dt = datetime.fromisoformat(ts_raw).astimezone(IST)
+                dt = _parse_ist_timestamp(ts_raw)
                 vol = float(row.get("volume") or 0.0)
                 if vol > 0:
                     self.rvol_sources["futures"] += 1
@@ -220,12 +238,13 @@ class PaperEngine:
                 self.last_tick_ts = dt.isoformat()
                 seeded_bars += 1
 
-        if closes:
+        if closes and len(closes) >= 20:
             hi, lo = max(closes[-240:]), min(closes[-240:])
-            self.sr_levels = {
-                "1d": [round(lo, 2), round((hi + lo) / 2, 2), round(hi, 2)],
-                "1w": [round(min(closes) * 0.992, 2), round(max(closes) * 1.008, 2)],
-            }
+            if (hi - lo) >= max(self.cfg.min_sr_band_pts, 1.0):
+                self.sr_levels = {
+                    "1d": [round(lo, 2), round((hi + lo) / 2, 2), round(hi, 2)],
+                    "1w": [round(min(closes) * 0.992, 2), round(max(closes) * 1.008, 2)],
+                }
         if seeded_bars == 0:
             self.set_kill_switch("Awaiting live OHLC bars (CSV has no close/price column)")
         elif self.rvol_sources["futures"] == 0:
@@ -258,7 +277,7 @@ class PaperEngine:
         v: float,
         spread: float = 0.5,
     ) -> None:
-        dt = dt.astimezone(IST)
+        dt = dt.astimezone(IST) if dt.tzinfo else dt.replace(tzinfo=IST)
         safe_spread = self._clamp_spread(spread)
         bar_high = max(o, h, l, c)
         bar_low = min(o, h, l, c)
@@ -270,11 +289,16 @@ class PaperEngine:
             self.last_px = c
             self.last_tick_ts = dt.isoformat()
 
-            if not self.sr_levels.get("1d"):
-                self.sr_levels = {
-                    "1d": [round(bar_low, 2), round(c, 2), round(bar_high, 2)],
-                    "1w": [round(bar_low * 0.992, 2), round(bar_high * 1.008, 2)],
-                }
+            if not self.sr_levels.get("1d") and not getattr(self.cfg, "freeze_sr_on_seed", False):
+                recent_1m = self.agg.bars_1m[-240:]
+                if len(recent_1m) >= 20:
+                    hi = max(b["high"] for b in recent_1m)
+                    lo = min(b["low"] for b in recent_1m)
+                    if (hi - lo) >= max(self.cfg.min_sr_band_pts, 1.0):
+                        self.sr_levels = {
+                            "1d": [round(lo, 2), round((hi + lo) / 2, 2), round(hi, 2)],
+                            "1w": [round(lo * 0.992, 2), round(hi * 1.008, 2)],
+                        }
 
             if src == "missing":
                 self.set_kill_switch("Live futures volume missing on bar")
@@ -300,7 +324,6 @@ class PaperEngine:
                 )
                 self.unrealized_pnl_inr = round(close_move * pos.qty, 2)
 
-                # Check intrabar wick breaches against current stop/target before ratcheting trail.
                 exit_reason: str | None = None
                 exit_px = c
                 if dt.time() >= self._parse_hhmm(self.cfg.square_off):
@@ -347,8 +370,11 @@ class PaperEngine:
                 return
 
             if self.last_exit_dt is not None:
+                if dt <= self.last_exit_dt:
+                    self.flush_state()
+                    return
                 elapsed_min = (dt - self.last_exit_dt).total_seconds() / 60.0
-                if elapsed_min < self.cfg.cooldown_minutes:
+                if elapsed_min < max(float(self.cfg.cooldown_minutes), 1.0):
                     self.flush_state()
                     return
 
@@ -502,9 +528,70 @@ class PaperEngine:
                 "1h": self.agg.bars_1h[-200:],
             },
         }
+        encoded = json.dumps(payload)
         tmp = self.state_path.with_suffix(".json.tmp")
-        tmp.write_text(json.dumps(payload), encoding="utf-8")
-        os.replace(tmp, self.state_path)
+        tmp.write_text(encoded, encoding="utf-8")
+        for attempt in range(6):
+            try:
+                os.replace(tmp, self.state_path)
+                break
+            except PermissionError:
+                if attempt == 5:
+                    self.state_path.write_text(encoded, encoding="utf-8")
+                    if tmp.exists():
+                        try:
+                            tmp.unlink()
+                        except OSError:
+                            pass
+                else:
+                    time.sleep(0.05 * (attempt + 1))
+
+
+def run_csv_replay(
+    engine: PaperEngine,
+    csv_path: Path,
+    seed_bars: int,
+    spread: float = 1.0,
+    delay_ms: float = 0.0,
+) -> int:
+    """Step bars after seed_bars through PaperEngine.on_bar() without live polling."""
+    if not csv_path.exists():
+        engine.set_kill_switch("Missing replay futures CSV")
+        engine.flush_state()
+        return 0
+
+    with csv_path.open(encoding="utf-8") as f:
+        rows = list(csv.DictReader(f))
+
+    start_idx = max(0, min(seed_bars, len(rows)))
+    engine.feed_status["last_error"] = None
+    replayed = 0
+
+    for row in rows[start_idx:]:
+        ts_raw = (row.get("timestamp") or "").strip()
+        px_raw = (row.get("close") or row.get("price") or "").strip()
+        if not ts_raw or not px_raw:
+            continue
+
+        dt = _parse_ist_timestamp(ts_raw)
+        c = float(px_raw)
+        if c <= 0:
+            continue
+
+        o = float(row.get("open") or c)
+        h = float(row.get("high") or c)
+        l = float(row.get("low") or c)
+        v = float(row.get("volume") or 0.0)
+
+        engine.feed_status["last_bar_ts"] = dt.isoformat()
+        engine.on_bar(dt, o, h, l, c, v, spread=spread)
+        replayed += 1
+
+        if delay_ms > 0:
+            time.sleep(delay_ms / 1000.0)
+
+    engine.flush_state()
+    return replayed
 
 
 class UpstoxFuturesFeed:
@@ -607,7 +694,7 @@ class UpstoxFuturesFeed:
                     ts_val /= 1000.0
                 dt = datetime.fromtimestamp(ts_val, tz=IST)
             except (ValueError, TypeError):
-                dt = datetime.fromisoformat(str(ts_raw)).astimezone(IST)
+                dt = _parse_ist_timestamp(str(ts_raw))
         else:
             dt = datetime.now(IST)
 
@@ -779,7 +866,15 @@ def main() -> None:
     ap.add_argument("--square-off", default="15:14")
     ap.add_argument("--dashboard-port", type=int, default=8765)
     ap.add_argument("--non-interactive", action="store_true")
+    ap.add_argument("--replay-csv", type=Path, default=None)
+    ap.add_argument("--replay-seed-bars", type=int, default=0)
+    ap.add_argument("--replay-spread", type=float, default=1.0)
+    ap.add_argument("--replay-delay-ms", type=float, default=0.0)
+    ap.add_argument("--no-dashboard", action="store_true")
+    ap.add_argument("--replay-freeze-sr", action="store_true")
     args = ap.parse_args()
+
+    replay_path = args.replay_csv or (args.fut_csv if args.replay_seed_bars > 0 else None)
 
     cfg = EngineConfig(
         fut_csv=args.fut_csv,
@@ -805,11 +900,36 @@ def main() -> None:
         square_off=args.square_off,
         dashboard_port=args.dashboard_port,
         non_interactive=args.non_interactive,
+        replay_csv=replay_path,
+        replay_seed_bars=args.replay_seed_bars,
+        replay_spread=args.replay_spread,
+        replay_delay_ms=args.replay_delay_ms,
+        no_dashboard=args.no_dashboard,
+        freeze_sr_on_seed=args.replay_freeze_sr,
     )
 
     engine = PaperEngine(cfg)
-    html_path = Path(__file__).resolve().parent / "dashboard.html"
-    server = start_dashboard(engine, cfg.dashboard_port, html_path)
+    server: ThreadingHTTPServer | None = None
+    if not cfg.no_dashboard:
+        html_path = Path(__file__).resolve().parent / "dashboard.html"
+        server = start_dashboard(engine, cfg.dashboard_port, html_path)
+
+    if replay_path is not None:
+        replayed = run_csv_replay(
+            engine=engine,
+            csv_path=replay_path,
+            seed_bars=cfg.replay_seed_bars,
+            spread=cfg.replay_spread,
+            delay_ms=cfg.replay_delay_ms,
+        )
+        print(
+            f"[REPLAY] bars={replayed} seed_bars={cfg.replay_seed_bars} "
+            f"trades={len(engine.closed_trades)} pnl={engine.realized_pnl_inr} "
+            f"locked_zones={sorted(engine.locked_zones)}"
+        )
+        if server is not None:
+            server.shutdown()
+        return
 
     token = (
         os.getenv("UPSTOX_PAPER_TOKEN")
@@ -834,7 +954,8 @@ def main() -> None:
             time.sleep(2.0)
     except KeyboardInterrupt:
         feed.stop()
-        server.shutdown()
+        if server is not None:
+            server.shutdown()
 
 
 if __name__ == "__main__":
