@@ -1,0 +1,188 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Live 5-Strategy NIFTY Paper Dashboard</title>
+  <style>
+    :root {
+      --bg: #070d19;
+      --panel: #0f172a;
+      --border: rgba(148, 163, 184, 0.18);
+      --text: #e2e8f0;
+      --muted: #94a3b8;
+      --green: #22c55e;
+      --red: #ef4444;
+      --amber: #f59e0b;
+      --cyan: #38bdf8;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: var(--bg); color: var(--text); font-family: ui-sans-serif, system-ui, Segoe UI, Roboto, sans-serif; }
+    header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; padding: 14px 18px; border-bottom: 1px solid var(--border); background: #091120; }
+    header h1 { margin: 0; font-size: 16px; letter-spacing: 0.3px; }
+    .strip { display: flex; flex-wrap: wrap; gap: 10px; font-size: 12px; color: var(--muted); }
+    .pill { background: var(--panel); border: 1px solid var(--border); padding: 4px 10px; border-radius: 999px; font-variant-numeric: tabular-nums; }
+    .pill strong { color: var(--text); }
+    main { padding: 16px 18px; display: flex; flex-direction: column; gap: 16px; }
+    .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(195px, 1fr)); gap: 12px; }
+    .card { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 12px 14px; }
+    .card .title { font-size: 12px; color: var(--cyan); font-weight: 700; margin-bottom: 6px; }
+    .card .pnl { font-size: 20px; font-weight: 700; font-variant-numeric: tabular-nums; }
+    .card .meta { font-size: 12px; color: var(--muted); margin-top: 6px; display: flex; justify-content: space-between; }
+    .pos { color: var(--green); }
+    .neg { color: var(--red); }
+    section { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 14px; }
+    section h2 { margin: 0 0 10px 0; font-size: 14px; display: flex; justify-content: space-between; align-items: center; }
+    select { background: #0b1220; color: var(--text); border: 1px solid var(--border); border-radius: 6px; padding: 4px 8px; font-size: 12px; }
+    table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+    th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--border); font-variant-numeric: tabular-nums; }
+    th { color: var(--muted); font-weight: 600; font-size: 11px; text-transform: uppercase; letter-spacing: 0.4px; }
+    .badge { padding: 2px 7px; border-radius: 6px; font-size: 11px; font-weight: 600; background: rgba(56, 189, 248, 0.14); color: var(--cyan); }
+    .badge.sl { background: rgba(239, 68, 68, 0.16); color: var(--red); }
+    .badge.win { background: rgba(34, 197, 94, 0.16); color: var(--green); }
+    .badge.warn { background: rgba(245, 158, 11, 0.16); color: var(--amber); }
+    .empty { color: var(--muted); font-size: 12.5px; padding: 12px 0; }
+    .err { color: var(--red); font-size: 12px; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>NIFTY 5-Strategy Live Paper Dashboard</h1>
+    <div class="strip">
+      <span class="pill">Status: <strong id="st-status">...</strong></span>
+      <span class="pill">Token: <strong id="st-token">...</strong></span>
+      <span class="pill">Spot: <strong id="st-spot">0</strong></span>
+      <span class="pill">Fut: <strong id="st-fut">0</strong></span>
+      <span class="pill">S/R: <strong id="st-sr">-</strong></span>
+      <span class="pill">EMA9: <strong id="st-ema">0</strong></span>
+      <span class="pill">RSI14: <strong id="st-rsi">0</strong></span>
+      <span class="pill">RVOL: <strong id="st-rvol">0</strong></span>
+      <span class="pill">5m: <strong id="st-5m">-</strong></span>
+      <span class="pill">Updated: <strong id="st-upd">-</strong></span>
+    </div>
+  </header>
+
+  <main>
+    <div id="err-box" class="err"></div>
+    <div class="cards" id="cards"></div>
+
+    <section>
+      <h2>Live Open Positions <span class="muted" id="open-count">0</span></h2>
+      <div id="open-wrap"></div>
+    </section>
+
+    <section>
+      <h2>
+        <span>Historical Trades</span>
+        <select id="strat-filter">
+          <option value="ALL">All Strategies</option>
+          <option value="1_fut_ema_rsi">1_fut_ema_rsi</option>
+          <option value="2_opt_none">2_opt_none</option>
+          <option value="3_opt_rsi_only">3_opt_rsi_only</option>
+          <option value="4_opt_ema_only">4_opt_ema_only</option>
+          <option value="5_opt_ema_rsi">5_opt_ema_rsi</option>
+        </select>
+      </h2>
+      <div id="trades-wrap"></div>
+    </section>
+  </main>
+
+  <script>
+    const fmt = (n) => Number(n || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    const cls = (n) => Number(n || 0) >= 0 ? 'pos' : 'neg';
+    const badgeCls = (r) => r === 'SL' ? 'sl' : (r === 'TARGET' || r.startsWith('SL_TRAIL') ? 'win' : 'warn');
+
+    let latestTrades = [];
+
+    function renderTrades() {
+      const f = document.getElementById('strat-filter').value;
+      const rows = f === 'ALL' ? latestTrades : latestTrades.filter(t => t.strategy_id === f);
+      const wrap = document.getElementById('trades-wrap');
+      if (!rows.length) { wrap.innerHTML = '<div class="empty">No closed trades yet.</div>'; return; }
+      wrap.innerHTML = `<table>
+        <thead><tr>
+          <th>Date</th><th>Strategy</th><th>Mode</th><th>Side</th><th>Symbol</th>
+          <th>Entry</th><th>Exit</th><th>Reason</th><th>Gross</th><th>Fees</th><th>Net PnL</th>
+        </tr></thead>
+        <tbody>${rows.map(t => `<tr>
+          <td>${t.session_date}</td>
+          <td><strong>${t.strategy_id}</strong></td>
+          <td>${t.mode}</td>
+          <td>${t.side}</td>
+          <td>${t.symbol}</td>
+          <td>${fmt(t.entry_px)}</td>
+          <td>${fmt(t.exit_px)}</td>
+          <td><span class="badge ${badgeCls(t.exit_reason)}">${t.exit_reason}</span></td>
+          <td class="${cls(t.gross_pnl_inr)}">₹${fmt(t.gross_pnl_inr)}</td>
+          <td>₹${fmt(t.est_fees_inr)}</td>
+          <td class="${cls(t.net_pnl_inr)}"><strong>₹${fmt(t.net_pnl_inr)}</strong></td>
+        </tr>`).join('')}</tbody>
+      </table>`;
+    }
+
+    async function refresh() {
+      try {
+        const res = await fetch('/api/state', { cache: 'no-store' });
+        const data = await res.json();
+        const e = data.engine || {};
+        document.getElementById('st-status').textContent = e.status || '-';
+        document.getElementById('st-token').textContent = e.token_status || '-';
+        document.getElementById('st-spot').textContent = fmt(e.spot_ltp);
+        document.getElementById('st-fut').textContent = fmt(e.fut_ltp);
+        document.getElementById('st-sr').textContent = e.sr_low ? `${fmt(e.sr_low)} / ${fmt(e.sr_high)}` : '-';
+        document.getElementById('st-ema').textContent = fmt(e.ema9);
+        document.getElementById('st-rsi').textContent = fmt(e.rsi14);
+        document.getElementById('st-rvol').textContent = Number(e.rvol || 0).toFixed(2);
+        document.getElementById('st-5m').textContent = e.last_5m_dir || '-';
+        document.getElementById('st-upd').textContent = e.last_update || '-';
+        document.getElementById('err-box').textContent = e.error || '';
+
+        const stats = data.strategy_stats || [];
+        document.getElementById('cards').innerHTML = stats.map(s => `
+          <div class="card">
+            <div class="title">${s.strategy_id}</div>
+            <div class="pnl ${cls(s.net_pnl)}">₹${fmt(s.net_pnl)}</div>
+            <div class="meta"><span>Trades: ${s.trades}</span><span>WR: ${s.win_rate_pct}%</span></div>
+            <div class="meta"><span>Fees: ₹${fmt(s.fees)}</span><span>Gross: ₹${fmt(s.gross_pnl)}</span></div>
+          </div>
+        `).join('');
+
+        const opens = data.open_positions || [];
+        document.getElementById('open-count').textContent = `${opens.length} open`;
+        const owrap = document.getElementById('open-wrap');
+        if (!opens.length) {
+          owrap.innerHTML = '<div class="empty">No live open positions.</div>';
+        } else {
+          owrap.innerHTML = `<table>
+            <thead><tr>
+              <th>Strategy</th><th>Symbol</th><th>Side</th><th>Qty</th><th>Entry</th>
+              <th>LTP</th><th>SL</th><th>Target</th><th>Stage</th><th>MTM PnL</th>
+            </tr></thead>
+            <tbody>${opens.map(p => `<tr>
+              <td><strong>${p.strategy_id}</strong></td>
+              <td>${p.symbol}</td>
+              <td>${p.side}</td>
+              <td>${p.qty}</td>
+              <td>${fmt(p.entry_px)}</td>
+              <td>${fmt(p.current_px)}</td>
+              <td>${fmt(p.stop_px)}</td>
+              <td>${fmt(p.target_px)}</td>
+              <td><span class="badge">${p.stage}</span></td>
+              <td class="${cls(p.unrealized_pnl)}"><strong>₹${fmt(p.unrealized_pnl)}</strong></td>
+            </tr>`).join('')}</tbody>
+          </table>`;
+        }
+
+        latestTrades = data.trades || [];
+        renderTrades();
+      } catch (err) {
+        document.getElementById('err-box').textContent = 'Dashboard poll error: ' + err;
+      }
+    }
+
+    document.getElementById('strat-filter').addEventListener('change', renderTrades);
+    refresh();
+    setInterval(refresh, 3000);
+  </script>
+</body>
+</html>
